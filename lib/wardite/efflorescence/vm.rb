@@ -69,8 +69,7 @@ module Wardite
         @semantic_ir = @optimized_ir = nil
         @mir_cache = mir_cache
         @snapshot = nil
-        @active_frames = [] #: Array[Wardite::Efflorescence::Frame]
-        @depth = 0
+        @live_calls = 0
         @module_source = Translator::ModuleSource.new(instance, source_code)
         translator = Translator.new(instance, @module_source)
         linked = translator.link
@@ -723,17 +722,17 @@ module Wardite
       # @rbs root_entries: Integer
       # @rbs return: Integer
       def run_frames(pools, active_frames, root_entries)
-        read_globals if @has_globals
+        # Host calls may yield to a different Fiber and return out of order.
+        # The frame stack belongs to this invocation. Only the lifetime of
+        # shared JIT pages and the snapshot exclusion rule span invocations.
+        @live_calls += 1
         metrics = @profiling ? Metrics.new : @metrics
         metrics.root_defined_entries = root_entries if @profiling
-        outer = @active_frames
-        @active_frames = active_frames
-        @depth += 1
+        read_globals if @has_globals
         execute_flat(current_frame(active_frames), pools, active_frames, metrics)
       ensure
-        @depth -= 1
-        @jit&.release_loop_pages if @depth == 0
-        @active_frames = outer
+        @live_calls -= 1
+        @jit&.release_loop_pages if @live_calls == 0
         active_frames.each { |active| pool_at(pools, active.pool_index).release(active) }
         if @profiling
           created = 0
@@ -749,18 +748,19 @@ module Wardite
       # @rbs host_index: Integer
       # @rbs destination: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
+      # @rbs frames: Array[Wardite::Efflorescence::Frame]
       # @rbs return: void
-      def execute_host_site(frame, site, host_index, destination, metrics)
+      def execute_host_site(frame, site, host_index, destination, metrics, frames)
         registers = frame.registers
         recorder = @snapshot
         if recorder
           host = @ir.hosts[host_index] || raise(Wardite::EvalError, "missing MIR host function")
           if recorder.checkpoint?(host, registers, site.arguments)
             @snapshot = nil
-            if @depth == 1
+            if @live_calls == 1
               # The snapshot reads globals from the Store.
               write_globals if @has_globals
-              recorder.save(@instance, @active_frames)
+              recorder.save(@instance, frames)
             end
           end
         end
@@ -813,7 +813,7 @@ module Wardite
       # @rbs return: Wardite::Efflorescence::Frame?
       def execute_direct_host(frame, site_id, destination, metrics, frames, pools)
         site = frame.function.dynamic_site(site_id)
-        execute_host_site(frame, site, site.host_index, destination, metrics)
+        execute_host_site(frame, site, site.host_index, destination, metrics, frames)
         nil
       rescue Wardite::LinkedWasmException => error
         propagate(error.exception_value, frames, pools)
@@ -847,7 +847,7 @@ module Wardite
           return frame
         end
         if entry.kind == :host
-          execute_host_site(frame, site, entry.host_index, destination, metrics)
+          execute_host_site(frame, site, entry.host_index, destination, metrics, frames)
           frame.pc += Lowerer::WIDTH
           frame
         else

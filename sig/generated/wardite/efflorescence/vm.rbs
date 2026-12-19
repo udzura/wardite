@@ -252,8 +252,9 @@ module Wardite
       # @rbs host_index: Integer
       # @rbs destination: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
+      # @rbs frames: Array[Wardite::Efflorescence::Frame]
       # @rbs return: void
-      def execute_host_site: (Wardite::Efflorescence::Frame frame, Wardite::Efflorescence::DynamicCallSite site, Integer host_index, Integer destination, Wardite::Efflorescence::Metrics metrics) -> void
+      def execute_host_site: (Wardite::Efflorescence::Frame frame, Wardite::Efflorescence::DynamicCallSite site, Integer host_index, Integer destination, Wardite::Efflorescence::Metrics metrics, Array[Wardite::Efflorescence::Frame] frames) -> void
 
       # @rbs site: Wardite::Efflorescence::DynamicCallSite
       # @rbs selector: Integer
