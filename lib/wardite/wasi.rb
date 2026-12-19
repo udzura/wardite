@@ -4,6 +4,7 @@ require "wardite/wasm_module"
 require "wardite/wasi/consts"
 require "wardite/wasi/preopens"
 require "wardite/wasi/dirent_cache"
+require "wardite/wasi/poll"
 require "securerandom"
 if RUBY_ENGINE == "spinel"
   require "wardite/wasi/spinel"
@@ -55,6 +56,7 @@ module Wardite
       poll_oneoff: %i[i32 i32 i32 i32],
       proc_exit: %i[i32],
       random_get: %i[i32 i32],
+      sched_yield: [] #: Array[Symbol]
     }.transform_values(&:freeze).freeze #: Hash[Symbol, Array[Symbol]]
 
     # @rbs name: Symbol
@@ -265,7 +267,24 @@ module Wardite
     alias fd_renumber fd_advise
     alias fd_seek fd_advise
     alias fd_sync fd_advise
-    alias poll_oneoff fd_advise
+
+    # @rbs (Store, Array[wasmValue]) -> Integer
+    def sched_yield(_store, _args)
+      Thread.pass
+      0
+    end
+
+    # @rbs (Store, Array[wasmValue]) -> Integer
+    def poll_oneoff(store, args)
+      memory = store.memories[0]
+      return Wasi::EFAULT unless memory
+      Wasi::Poll.new(memory, @fd_table).wait(args.fetch(0).value.to_i, args.fetch(1).value.to_i,
+        args.fetch(2).value.to_i, args.fetch(3).value.to_i)
+    rescue SystemCallError => error
+      filesystem_errno(error)
+    rescue IOError
+      Wasi::EBADF
+    end
 
     # @rbs store: Store
     # @rbs args: Array[wasmValue]
@@ -566,7 +585,15 @@ module Wardite
       ranges.each do |range|
         start = range.fetch(0)
         length = range.fetch(1)
-        buf = file.read(length)
+        next if length.zero?
+        # A ready pipe or terminal may have fewer bytes than the iovec.
+        # Do not block again to fill the rest of a guest read.
+        break if nread > 0 && !IO.select([file], nil, nil, 0)
+        buf = begin
+          file.readpartial(length)
+        rescue EOFError
+          nil
+        end
         break unless buf
         memory.write_bytes(start, buf)
         nread += buf.bytesize
@@ -867,8 +894,10 @@ module Wardite
       when :path_rename then path_rename(store, args)
       when :path_symlink then path_symlink(store, args)
       when :path_unlink_file then path_unlink_file(store, args)
+      when :poll_oneoff then poll_oneoff(store, args)
       when :proc_exit then proc_exit(store, args)
       when :random_get then random_get(store, args)
+      when :sched_yield then sched_yield(store, args)
       else fd_advise(store, args)
       end
     end
@@ -894,6 +923,7 @@ module Wardite
         case error
         when Errno::EACCES then Wasi::EACCES
         when Errno::EBADF then Wasi::EBADF
+        when Errno::EINTR then Wasi::EINTR
         when Errno::EINVAL then Wasi::EINVAL
         when Errno::ELOOP then Wasi::ELOOP
         when Errno::ENAMETOOLONG then Wasi::ENAMETOOLONG

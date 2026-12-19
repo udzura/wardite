@@ -128,7 +128,7 @@ class WarditeE2EWasiTest < Test::Unit::TestCase
     end
   end
 
-  test "known unimplemented WASI calls return ENOSYS without touching memory" do
+  test "unsupported seek and an empty poll leave memory untouched" do
     with_wasm(<<~WAT) do |file|
       (module
         (import "wasi_snapshot_preview1" "fd_seek" (func $seek (param i32 i64 i32 i32) (result i32)))
@@ -143,7 +143,7 @@ class WarditeE2EWasiTest < Test::Unit::TestCase
       data = instance.store.memories.fetch(0).data
       data[0, 8] = "sentinel"
       assert_equal Wardite::Wasi::ENOSYS, instance.runtime.call(:seek, []).value
-      assert_equal Wardite::Wasi::ENOSYS, instance.runtime.call(:poll, []).value
+      assert_equal Wardite::Wasi::EINVAL, instance.runtime.call(:poll, []).value
       assert_equal "sentinel", data.byteslice(0, 8)
     end
   end
