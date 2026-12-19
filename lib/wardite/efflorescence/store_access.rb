@@ -19,11 +19,14 @@ module Wardite
         end
       end
 
+      # @rbs @shared_state: Wardite::Efflorescence::SharedMemoryState?
+
       # @rbs store: Wardite::Store
       # @rbs memory_index: Integer
       def initialize(store, memory_index = 0)
         @memory_index = memory_index
         @store = store
+        @shared_state = store.memories[memory_index]&.shared_state
       end
 
       # @rbs index: Integer
@@ -128,7 +131,7 @@ module Wardite
       # @rbs table: Integer
       # @rbs return: Integer
       def byte_lookup(address, table)
-        if RUBY_ENGINE == "spinel"
+        if RUBY_ENGINE == "spinel" && !@shared_state
           source = memory.buffer
           pair = SpinelInteger.wardite_byte_lookup(source, source.size, address, table)
           raise Wardite::EvalError, "out of bounds memory access" if pair < 0
@@ -145,12 +148,34 @@ module Wardite
         memory.read_u8(address + offset)
       end
 
+      # Keep the mutex exception handler off the ordinary load/store path.
       # @rbs address: Integer
       # @rbs offset: Integer
       # @rbs width: Integer
       # @rbs signed: bool
       # @rbs return: Integer
       def load(address, offset, width, signed)
+        return load_shared(address, offset, width, signed) if @shared_state
+        load_unlocked(address, offset, width, signed)
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs signed: bool
+      # @rbs return: Integer
+      def load_shared(address, offset, width, signed)
+        state = @shared_state || raise(Wardite::EvalError, "missing shared memory state")
+        state.lock.synchronize { load_unlocked(address, offset, width, signed) }
+      end
+      private :load_shared
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs signed: bool
+      # @rbs return: Integer
+      def load_unlocked(address, offset, width, signed)
         start = address + offset
         if RUBY_ENGINE == "spinel"
           source = memory.buffer
@@ -170,6 +195,7 @@ module Wardite
         end
         value & 0xffffffff
       end
+      private :load_unlocked
 
       # @rbs address: Integer
       # @rbs offset: Integer
@@ -177,6 +203,27 @@ module Wardite
       # @rbs signed: bool
       # @rbs return: Integer
       def load_i64(address, offset, width, signed)
+        return load_i64_shared(address, offset, width, signed) if @shared_state
+        load_i64_unlocked(address, offset, width, signed)
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs signed: bool
+      # @rbs return: Integer
+      def load_i64_shared(address, offset, width, signed)
+        state = @shared_state || raise(Wardite::EvalError, "missing shared memory state")
+        state.lock.synchronize { load_i64_unlocked(address, offset, width, signed) }
+      end
+      private :load_i64_shared
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs signed: bool
+      # @rbs return: Integer
+      def load_i64_unlocked(address, offset, width, signed)
         start = address + offset
         if RUBY_ENGINE == "spinel"
           source = memory.buffer
@@ -199,6 +246,7 @@ module Wardite
           signed ? I64Arithmetic.extend(value, width * 8) : value
         end
       end
+      private :load_i64_unlocked
 
       # Check the whole access before the first write. Effective addresses are
       # wide integers; the static offset never wraps back into memory32.
@@ -208,6 +256,27 @@ module Wardite
       # @rbs value: Integer
       # @rbs return: void
       def store(address, offset, width, value)
+        return store_shared(address, offset, width, value) if @shared_state
+        store_unlocked(address, offset, width, value)
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store_shared(address, offset, width, value)
+        state = @shared_state || raise(Wardite::EvalError, "missing shared memory state")
+        state.lock.synchronize { store_unlocked(address, offset, width, value) }
+      end
+      private :store_shared
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs width: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store_unlocked(address, offset, width, value)
         start = address + offset
         if RUBY_ENGINE == "spinel"
           target = memory.buffer
@@ -228,6 +297,58 @@ module Wardite
           byte += 1
         end
       end
+      private :store_unlocked
+
+      # @rbs site: AtomicSite
+      # @rbs registers: Array[Integer]
+      # @rbs return: Integer
+      def atomic(site, registers)
+        state = @shared_state
+        return state.lock.synchronize { atomic_unlocked(site, registers) } if state
+        atomic_unlocked(site, registers)
+      end
+
+      # @rbs site: AtomicSite
+      # @rbs registers: Array[Integer]
+      # @rbs return: Integer
+      def atomic_unlocked(site, registers)
+        width = 1 << site.alignment
+        sources = site.sources
+        address = registers.fetch(sources.fetch(0)) + site.offset
+        raise Wardite::EvalError, "unaligned atomic" unless (address & (width - 1)).zero?
+        operation = site.family
+        if operation == AtomicSite::STORE
+          store_unlocked(address, 0, width, registers.fetch(sources.fetch(1)))
+          return 0
+        end
+        old = load_i64_unlocked(address, 0, width, false)
+        return old if operation == AtomicSite::LOAD
+        value = registers.fetch(sources.fetch(1))
+        state = @shared_state
+        if operation == AtomicSite::NOTIFY
+          return state ? state.notify(address, value) : 0
+        elsif operation == AtomicSite::WAIT32 || operation == AtomicSite::WAIT64
+          raise Wardite::EvalError, "expected shared memory" unless state
+          return 1 if old != value
+          return state.wait(address, registers.fetch(sources.fetch(2)))
+        end
+        value &= (1 << (8 * width)) - 1 if width < 8
+        updated = case operation
+        when AtomicSite::ADD then I64Arithmetic.add_i64(old, value)
+        when AtomicSite::SUB then I64Arithmetic.subtract_i64(old, value)
+        when AtomicSite::AND then old & value
+        when AtomicSite::OR then old | value
+        when AtomicSite::XOR then old ^ value
+        when AtomicSite::XCHG then value
+        when AtomicSite::CMPXCHG
+          return old unless old == value
+          registers.fetch(sources.fetch(2))
+        else raise Wardite::EvalError, "invalid atomic operation"
+        end
+        store_unlocked(address, 0, width, updated)
+        old
+      end
+      private :atomic_unlocked
 
       # @rbs return: Integer
       def size
@@ -241,7 +362,7 @@ module Wardite
       # @rbs return: Integer
       def grow(delta)
         target = memory
-        return target.grow(delta) & 0xffffffff if RUBY_ENGINE == "spinel"
+        return target.grow(delta) & 0xffffffff if RUBY_ENGINE == "spinel" || @shared_state
 
         previous = target.current
         declared = target.max
@@ -298,6 +419,16 @@ module Wardite
       # @rbs length: Integer
       # @rbs return: void
       def copy(destination, source, length)
+        state = @shared_state
+        return state.lock.synchronize { copy_unlocked(destination, source, length) } if state
+        copy_unlocked(destination, source, length)
+      end
+
+      # @rbs destination: Integer
+      # @rbs source: Integer
+      # @rbs length: Integer
+      # @rbs return: void
+      def copy_unlocked(destination, source, length)
         if RUBY_ENGINE == "spinel"
           target = memory.buffer
           StoreAccess.check_range(destination, length, target.size)
@@ -324,12 +455,23 @@ module Wardite
           end
         end
       end
+      private :copy_unlocked
 
       # @rbs destination: Integer
       # @rbs value: Integer
       # @rbs length: Integer
       # @rbs return: void
       def fill(destination, value, length)
+        state = @shared_state
+        return state.lock.synchronize { fill_unlocked(destination, value, length) } if state
+        fill_unlocked(destination, value, length)
+      end
+
+      # @rbs destination: Integer
+      # @rbs value: Integer
+      # @rbs length: Integer
+      # @rbs return: void
+      def fill_unlocked(destination, value, length)
         if RUBY_ENGINE == "spinel"
           target = memory.buffer
           StoreAccess.check_range(destination, length, target.size)
@@ -360,6 +502,7 @@ module Wardite
           index += 1
         end
       end
+      private :fill_unlocked
 
       # @rbs index: Integer
       # @rbs destination: Integer
@@ -367,6 +510,17 @@ module Wardite
       # @rbs length: Integer
       # @rbs return: void
       def init(index, destination, source, length)
+        state = @shared_state
+        return state.lock.synchronize { init_unlocked(index, destination, source, length) } if state
+        init_unlocked(index, destination, source, length)
+      end
+
+      # @rbs index: Integer
+      # @rbs destination: Integer
+      # @rbs source: Integer
+      # @rbs length: Integer
+      # @rbs return: void
+      def init_unlocked(index, destination, source, length)
         segment = @store.data_segments[index] || raise(Wardite::EvalError, "invalid data segment")
         if RUBY_ENGINE == "spinel"
           target = memory.buffer
@@ -384,6 +538,7 @@ module Wardite
           index += 1
         end
       end
+      private :init_unlocked
 
       # Read up to four checked little-endian bytes as an unsigned limb.
       # @rbs data: String

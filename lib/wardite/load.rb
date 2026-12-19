@@ -187,7 +187,7 @@ module Wardite
   end
 
   class MemorySection < Section
-    attr_accessor :limits #: Array[[Integer, Integer?]]
+    attr_accessor :limits #: Array[[Integer, Integer?, bool]]
 
     # @rbs return: void
     def initialize
@@ -520,7 +520,7 @@ module Wardite
 
     attr_reader :table_imports #: Array[[String, String, Symbol, Integer, Integer?]]
 
-    attr_reader :memory_imports #: Array[[String, String, Integer, Integer?]]
+    attr_reader :memory_imports #: Array[[String, String, Integer, Integer?, bool]]
 
     attr_reader :tag_imports #: Array[ImportDesc]
 
@@ -551,7 +551,7 @@ module Wardite
   class ModuleInfo
     attr_reader :custom_sections #: Hash[String, Array[String]]
     attr_reader :function_imports #: Array[[String, String, Array[Symbol], Array[Symbol]]]
-    attr_reader :memory_imports #: Array[[String, String, Integer, Integer?]]
+    attr_reader :memory_imports #: Array[[String, String, Integer, Integer?, bool]]
     attr_reader :table_imports #: Array[[String, String, Symbol, Integer, Integer?]]
     attr_reader :global_imports #: Array[ImportSection::GlobalImport]
     attr_reader :tag_imports #: Array[[String, String, Array[Symbol]]]
@@ -590,8 +590,6 @@ module Wardite
     extend Wardite::Leb128Helper
     extend Wardite::ValueHelper
 
-    # @rbs self.@buf: File|StringIO
-
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
     # @rbs host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?
@@ -615,7 +613,6 @@ module Wardite
         raise ArgumentError, "MIR cache verification must be checksum or sha256"
       end
       raise LoadError, "unknown engine: #{engine}" unless engine == :efflorescence
-      @buf = buf
       cache = nil #: Efflorescence::MIRCache?
       artifact = nil #: Efflorescence::MIRArtifact?
       artifact_input = buf.is_a?(File) && File.extname(buf.path) == ".wmir"
@@ -636,7 +633,7 @@ module Wardite
           # Hash the same bytes that the decoder will see, even if the file changes.
           bytes = buf.read || "".b
           raise LoadError, "WMIR exceeds the Wasm size limit" if emit_wmir && bytes.bytesize > Efflorescence::MIRCache::MAX_BYTES
-          @buf = StringIO.new(bytes)
+          buf = StringIO.new(bytes)
         end
         configuration = Efflorescence::Configuration.new(disabled_optimizations, enabled: enabled_optimizations, cse: mir_cse)
         disabled_optimizations = configuration.disabled
@@ -644,11 +641,10 @@ module Wardite
           eager: mir_cache_eager, artifact: artifact, output: emit_wmir)
       end
 
-      version = preamble
+      version = preamble(buf)
       selected = {} #: Hash[String, Array[String]]
       custom_sections.each { |name| selected[name] = [] }
-      sections_ = sections(!cache.nil?, true, artifact, selected)
-      @buf = buf if cache
+      sections_ = sections(buf, !cache.nil?, true, artifact, selected)
       unless allow_initializers
         sections_.each do |section|
           if section.is_a?(StartSection) ||
@@ -670,9 +666,9 @@ module Wardite
             placeholder = placeholders[mod.to_sym] ||= HashModule.new({})
             placeholder.tables[name.to_sym] = Table.new(type, min, max)
           end
-          section.memory_imports.each do |mod, name, min, max|
+          section.memory_imports.each do |mod, name, min, max, shared|
             placeholder = placeholders[mod.to_sym] ||= HashModule.new({})
-            placeholder.memories[name.to_sym] = Memory.new(min, max)
+            placeholder.memories[name.to_sym] = Memory.new(min, max, shared: shared)
           end
           section.global_imports.each do |desc|
             placeholder = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
@@ -725,9 +721,10 @@ module Wardite
       $stderr.puts "load_from_buffer: #{Time.now.to_f - start}" if ENV['WARDITE_TRACE']
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: Integer
-    def self.preamble
-      asm = @buf.read 4
+    def self.preamble(buf)
+      asm = buf.read 4
       if !asm || asm.bytesize < 4
         raise LoadError, "buffer too short"
       end
@@ -735,7 +732,7 @@ module Wardite
         raise LoadError, "invalid preamble"
       end
 
-      vstr = @buf.read(4)
+      vstr = buf.read(4)
       if !vstr || vstr.bytesize < 4
         raise LoadError, "buffer too short"
       end
@@ -746,18 +743,19 @@ module Wardite
       version
     end
 
+    # @rbs buf: File|StringIO
     # @rbs defer_code: bool
     # @rbs keep_code: bool
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections(defer_code = false, keep_code = false, artifact = nil, selected = {})
+    def self.sections(buf, defer_code = false, keep_code = false, artifact = nil, selected = {})
       sections = [] #: Array[Section]
       context = InitializerContext.new
       previous = 0
 
       loop do
-        code = @buf.getbyte
+        code = buf.getbyte
         break unless code
 
         if code != 0
@@ -767,45 +765,44 @@ module Wardite
         end
         section = case code
           when Wardite::SectionType
-            context.types = type_section
+            context.types = type_section(buf)
           when Wardite::SectionImport
-            imports = import_section(context.types)
+            imports = import_section(buf, context.types)
             imports.global_imports.each { |desc| context.globals << [desc.type, desc.mutable] }
             context.function_types.concat(imports.imports.map(&:sig_index))
             imports
           when Wardite::SectionTag
-            tag_section
+            tag_section(buf)
           when Wardite::SectionFunction
-            functions = function_section
+            functions = function_section(buf)
             context.function_types.concat(functions.func_indices)
             functions
           when Wardite::SectionTable
-            table_section(context)
+            table_section(buf, context)
           when Wardite::SectionMemory
-            memory_section
+            memory_section(buf)
           when Wardite::SectionGlobal
-            global_section(context)
+            global_section(buf, context)
           when Wardite::SectionExport
-            export_section
+            export_section(buf)
           when Wardite::SectionStart
-            start_section
+            start_section(buf)
           when Wardite::SectionElement
-            elem_section(context)
+            elem_section(buf, context)
           when Wardite::SectionCode
-            source = @buf
-            code_section_data = if artifact && source.is_a?(File)
-              artifact.code_section(source, fetch_uleb128(source), context.types)
+            code_section_data = if artifact && buf.is_a?(File)
+              artifact.code_section(buf, fetch_uleb128(buf), context.types)
             else
-              code_section(defer_code, keep_code, context.types)
+              code_section(buf, defer_code, keep_code, context.types)
             end
             code_section_data.initializer_functions.concat(context.declared_functions)
             code_section_data
           when Wardite::SectionData
-            data_section(context)
+            data_section(buf, context)
           when Wardite::Const::SectionDataCount
-            data_count_section
+            data_count_section(buf)
           when Wardite::SectionCustom
-            custom_section(selected)
+            custom_section(buf, selected)
           else
             raise LoadError, "unknown code: #{code}(\"#{code.to_s 16}\")"
           end
@@ -817,13 +814,14 @@ module Wardite
       sections
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: TypeSection
-    def self.type_section
+    def self.type_section(buf)
       dest = TypeSection.new
 
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       fetch_uleb128(sbuf).times do
         code = assert_byte(sbuf)
@@ -918,11 +916,12 @@ module Wardite
       "#{code == 0x63 ? 'nullable' : 'ref'}:#{key}".to_sym
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: TagSection
-    def self.tag_section
+    def self.tag_section(buf)
       dest = TagSection.new
-      dest.size = fetch_uleb128(@buf)
-      sbuf = StringIO.new(assert_read(@buf, dest.size))
+      dest.size = fetch_uleb128(buf)
+      sbuf = StringIO.new(assert_read(buf, dest.size))
       fetch_uleb128(sbuf).times do
         raise LoadError, "unsupported tag attribute" unless assert_byte(sbuf) == 0
         dest.type_indices << fetch_uleb128(sbuf)
@@ -931,13 +930,14 @@ module Wardite
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: ImportSection
     # @rbs types: TypeSection
-    def self.import_section(types)
+    def self.import_section(buf, types)
       dest = ImportSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -951,8 +951,8 @@ module Wardite
           next
         end
         if kind == 2
-          min, max = read_memory_limits(sbuf)
-          dest.memory_imports << [module_name, name, min, max]
+          min, max, shared = read_memory_limits(sbuf)
+          dest.memory_imports << [module_name, name, min, max, shared]
           next
         end
         if kind == 3
@@ -978,56 +978,58 @@ module Wardite
     end
 
     # @rbs sbuf: StringIO
-    # @rbs return: [Integer, Integer?]
+    # @rbs return: [Integer, Integer?, bool]
     def self.read_memory_limits(sbuf)
       flags = assert_byte(sbuf)
-      unless flags == 0 || flags == 1
-        raise LoadError, "shared/memory64/custom-page memory limits are not supported"
-      end
+      raise InvalidModule, "shared memory requires a maximum" if flags == 2
+      raise LoadError, "unsupported memory limits" unless flags == 0 || flags == 1 || flags == 3
       min = read_u64_for_i32(sbuf)
-      max = flags == 1 ? read_u64_for_i32(sbuf) : nil
+      max = flags == 0 ? nil : read_u64_for_i32(sbuf)
       if min > 65536 || (max && (max > 65536 || max < min))
         raise InvalidModule, "invalid memory32 limits"
       end
-      [min, max]
+      [min, max, flags == 3]
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: MemorySection
-    def self.memory_section
+    def self.memory_section(buf)
       dest = MemorySection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
-        min, max = read_memory_limits(sbuf)
-        dest.limits << [min, max]
+        min, max, shared = read_memory_limits(sbuf)
+        dest.limits << [min, max, shared]
       end
       raise LoadError, "trailing memory section bytes" unless sbuf.eof?
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: StartSection
-    def self.start_section
+    def self.start_section(buf)
       dest = StartSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
       func_index = fetch_uleb128(sbuf)
       raise LoadError, "section size mismatch" unless sbuf.eof?
       dest.func_index = func_index
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: ElemSection
     # @rbs context: InitializerContext
-    def self.elem_section(context)
+    def self.elem_section(buf, context)
       types = context.types
       dest = ElemSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1079,13 +1081,14 @@ module Wardite
       [type, mut == 1]
     end
 
+    # @rbs buf: File|StringIO
     # @rbs context: InitializerContext
     # @rbs return: GlobalSection
-    def self.global_section(context)
+    def self.global_section(buf, context)
       dest = GlobalSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1104,12 +1107,13 @@ module Wardite
       dest
     end
     
+    # @rbs buf: File|StringIO
     # @rbs return: FunctionSection
-    def self.function_section
+    def self.function_section(buf)
       dest = FunctionSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1134,14 +1138,15 @@ module Wardite
       [type, min, max]
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: TableSection
     # @rbs context: InitializerContext
-    def self.table_section(context)
+    def self.table_section(buf, context)
       types = context.types
       dest = TableSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1159,13 +1164,14 @@ module Wardite
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs defer_code: bool
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section(defer_code = false, keep_code = false, types = TypeSection.new)
-      size = fetch_uleb128(@buf)
-      bytes = assert_read(@buf, size)
+    def self.code_section(buf, defer_code = false, keep_code = false, types = TypeSection.new)
+      size = fetch_uleb128(buf)
+      bytes = assert_read(buf, size)
       section = decode_code_section(bytes, defer_code, types)
       section.source_bytes = bytes.freeze if keep_code
       section
@@ -1229,6 +1235,22 @@ module Wardite
       fixed_stack = [] #: Array[[Symbol, Integer, Integer, Integer]]
       ended = false
       while opcode = buf.getbyte
+        if opcode == 0xfe
+          operation = fetch_uleb128(buf)
+          raise LoadError, "unknown atomic instruction" unless Efflorescence::AtomicSite.valid?(operation)
+          alignment = offset = memory_index = 0
+          if operation == Efflorescence::AtomicSite::FENCE
+            raise LoadError, "invalid atomic.fence immediate" unless assert_byte(buf).zero?
+          else
+            alignment = fetch_uleb128(buf)
+            raise LoadError, "malformed memop flags" if alignment >= 128
+            memory_index = fetch_uleb128(buf) if alignment >= 64
+            alignment &= 63
+            offset = read_u64_for_i32(buf)
+          end
+          dest << [:memory, :atomic, [operation, alignment, offset, memory_index], nil, nil]
+          next
+        end
         spec = resolve_spec(opcode, buf)
         code = spec.code
         operand = [] #: Array[operandItem]
@@ -1423,13 +1445,14 @@ module Wardite
     end
     private_class_method :resolve_spec
 
+    # @rbs buf: File|StringIO
     # @rbs return: DataSection
     # @rbs context: InitializerContext
-    def self.data_section(context)
+    def self.data_section(buf, context)
       dest = DataSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1467,10 +1490,11 @@ module Wardite
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: DataCountSection
-    def self.data_count_section
-      size = fetch_uleb128(@buf)
-      sbuf = StringIO.new(assert_read(@buf, size))
+    def self.data_count_section(buf)
+      size = fetch_uleb128(buf)
+      sbuf = StringIO.new(assert_read(buf, size))
       count = fetch_uleb128(sbuf)
       dest = DataCountSection.new(count)
       raise LoadError, "trailing data count bytes" unless sbuf.eof?
@@ -1478,12 +1502,13 @@ module Wardite
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs return: ExportSection
-    def self.export_section
+    def self.export_section(buf)
       dest = ExportSection.new
-      size = fetch_uleb128(@buf)
+      size = fetch_uleb128(buf)
       dest.size = size
-      sbuf = StringIO.new(assert_read(@buf, size))
+      sbuf = StringIO.new(assert_read(buf, size))
 
       len = fetch_uleb128(sbuf)
       len.times do |i|
@@ -1502,10 +1527,11 @@ module Wardite
       dest
     end
 
+    # @rbs buf: File|StringIO
     # @rbs selected: Hash[String, Array[String]]
     # @rbs return: nil
-    def self.custom_section(selected)
-      source = @buf
+    def self.custom_section(buf, selected)
+      source = buf
       size = fetch_uleb128(source)
       raise LoadError, "unexpected end" if size.zero?
       if source.is_a?(StringIO) || source.stat.file?

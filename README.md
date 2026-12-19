@@ -130,7 +130,7 @@ For imports that depend on the module, pass a `host:` callable. It receives
 a `Wardite::ModuleInfo` once after decoding, before linking or running the
 Wasm start function. It can inspect `custom_sections`, `function_imports`
 (module, name, parameters, results), `memory_imports` (module, name, min,
-max), `table_imports`, `global_imports` and `tag_imports`. For example, for
+max, shared), `table_imports`, `global_imports` and `tag_imports`. For example, for
 a module importing `env.memory` and WASI functions:
 
 ```ruby
@@ -138,9 +138,9 @@ require "wardite"
 require "wardite/wasi"
 
 host = lambda do |info|
-  _, _, min, max = info.memory_imports.fetch(0)
+  _, _, min, max, shared = info.memory_imports.fetch(0)
   env = Wardite::HashModule.new({})
-  env.memories[:memory] = Wardite::Memory.new(min, max)
+  env.memories[:memory] = Wardite::Memory.new(min, max, shared: shared)
   argv = ["guest", *info.custom_sections.fetch("cmdline")]
   wasi = Wardite::WasiSnapshotPreview1.new(argv: argv)
   wasi.override(:sched_yield, -> (_store, _args) { Fiber.yield(:ready); 0 })
@@ -192,6 +192,19 @@ caught values. Uncaught exceptions expose their tag and payload through
 [M2](docs/efflorescence-m2.md) adds i32 loads/stores, mutable i32 globals and
 memory.size/grow/init/copy/fill. All state stays in the shared Store, with
 checked byte ranges and instance-local runtime data segments.
+
+Shared memory32 requires a maximum. To run guest threads, create one
+`Wardite::Memory.new(min, max, shared: true)` and import it into a separate
+instance for each thread. Each VM has its own execution state. The host
+manages thread creation and joining. Use the checked memory methods such as
+`read_bytes` and `write_bytes` for concurrent access. Raw String and
+IO::Buffer views bypass synchronization.
+
+The integer atomic instructions, including wait32, wait64 and notify, use
+a lock and wait queue per memory. Ordinary guest accesses and growth use
+the same lock. Waits park the calling thread. Shared-memory modules use the
+interpreter and cannot use startup snapshots. Regenerate existing WMIR files
+after this MIR code version change.
 
 [M3](docs/efflorescence-m3.md) adds i32 function imports, imported reexports,
 and typed `call_indirect` through funcref table 0. Host callbacks share the

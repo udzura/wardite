@@ -449,6 +449,8 @@ module Wardite
 
       DATA_DROP: ::Integer
 
+      ATOMIC: ::Integer
+
       # The remaining three instructions retain their ordinary four-word slots.
       SEQUENCE_HEADS: Array[Integer]
 
@@ -754,6 +756,9 @@ module Wardite
 
       # @rbs return: Array[Wardite::Efflorescence::IndexedAccess]
       def indexed_accesses: () -> Array[Wardite::Efflorescence::IndexedAccess]
+
+      # @rbs return: Array[AtomicSite]
+      def atomic_sites: () -> Array[AtomicSite]
 
       # @rbs return: Array[TableSite]
       def table_sites: () -> Array[TableSite]

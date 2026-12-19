@@ -23,7 +23,7 @@ class EfflorescenceRegisterValidationTest < Test::Unit::TestCase
       assert_raise(IndexError) { OP.read_position(instruction, -1) }
 
       mask = 0
-      unless [OP::CALL, OP::RETURN].include?(opcode)
+      unless [OP::CALL, OP::RETURN, OP::ATOMIC].include?(opcode)
         positions = LegacyMIRReads.positions(E::Instruction.new([opcode, 0, 0, 0]))
         positions << 1 if OP.destination(instruction) >= 0 && !OP.dynamic_call?(opcode)
         positions.each { |position| mask |= 1 << (position - 1) }
@@ -40,6 +40,7 @@ class EfflorescenceRegisterValidationTest < Test::Unit::TestCase
     function = E::Function.new(0, [], [], 0)
     function.throw_sites << E::ThrowSite.new(0, [3, 3, 4])
     function.memory_sites << E::MemorySite.new([5, 6, 5])
+    function.atomic_sites << E::AtomicSite.new(0x48, 0, 0, [5, 6, 5])
     function.dynamic_sites << E::DynamicCallSite.new(0, [8, 4, 4], [:i32, :i32, :i32], [])
     cases = [
       [[OP::CALL, -1, 9], []],
@@ -48,6 +49,7 @@ class EfflorescenceRegisterValidationTest < Test::Unit::TestCase
       [[OP::RETURN, 0], [0]],
       [[OP::THROW, 0], [3, 3, 4]],
       [[OP::MEMORY_INIT, 0], [5, 6, 5]],
+      [[OP::ATOMIC, 8, 0], [5, 6, 5]],
       [[OP::MEMORY_FILL, 0], [5, 6, 5]],
       [[OP::MEMORY_COPY, 0], [5, 6, 5]],
       [[OP::CALL_HOST, -1, 0, 0], [8, 4, 4]],

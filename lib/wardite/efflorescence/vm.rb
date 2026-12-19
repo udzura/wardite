@@ -62,7 +62,7 @@ module Wardite
         @configuration = Configuration.new(disabled_optimizations, enabled: enabled_optimizations, cse: mir_cse)
         @reuse_frames = @configuration.enabled?(:frames)
         @profiling = profile
-        @jit = if RUBY_ENGINE == "spinel" && ENV["WARDITE_MIR_JIT"] == "1" && !profile && SpinelJIT::Native.wardite_jit_supported != 0
+        @jit = if RUBY_ENGINE == "spinel" && ENV["WARDITE_MIR_JIT"] == "1" && !profile && !instance.store.memories.any?(&:shared?) && SpinelJIT::Native.wardite_jit_supported != 0
           SpinelJIT.new
         end
         @metrics = Metrics.new
@@ -1468,6 +1468,14 @@ module Wardite
           when 63 # Opcode::MEMORY_GROW
             b = instructions.fetch(pc + 2)
             registers[a] = memory_access(instructions.fetch(pc + 3)).grow(registers[b])
+          when 220 # Opcode::ATOMIC
+            atomic = frame.function.atomic_sites.fetch(instructions.fetch(pc + 2))
+            # All shared accesses already take the memory lock, including
+            # ordinary loads/stores. A fence needs no additional ordering.
+            unless atomic.operation == AtomicSite::FENCE
+              previous = memory_access(atomic.memory).atomic(atomic, registers)
+              registers[a] = previous if a >= 0
+            end
           when 219 # Opcode::DATA_DROP
             @instance.store.data_segments[a] = "".b
           when 64 # Opcode::MEMORY_INIT

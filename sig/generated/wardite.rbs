@@ -158,10 +158,16 @@ module Wardite
 
     attr_accessor max: Integer | nil
 
+    attr_reader shared_state: Efflorescence::SharedMemoryState?
+
     # @rbs min: Integer
     # @rbs max: Integer|nil
+    # @rbs shared: bool
     # @rbs return: void
-    def initialize: (Integer min, Integer | nil max) -> void
+    def initialize: (Integer min, Integer | nil max, ?shared: bool) -> void
+
+    # @rbs return: bool
+    def shared?: () -> bool
 
     # The CRuby host API retains the mutable backing String.
     # @rbs return: String
@@ -198,21 +204,47 @@ module Wardite
     def read_bytes: (Integer offset, Integer length) -> String
 
     # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs return: String
+    def read_bytes_unlocked: (Integer offset, Integer length) -> String
+
+    # @rbs offset: Integer
     # @rbs return: Integer
     def read_u8: (Integer offset) -> Integer
+
+    # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u8_shared: (Integer offset) -> Integer
+
+    # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u8_unlocked: (Integer offset) -> Integer
 
     # @rbs offset: Integer
     # @rbs return: Integer
     def read_u32: (Integer offset) -> Integer
 
     # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u32_unlocked: (Integer offset) -> Integer
+
+    # @rbs offset: Integer
     # @rbs bytes: String
     # @rbs return: void
     def write_bytes: (Integer offset, String bytes) -> void
 
+    # @rbs offset: Integer
+    # @rbs bytes: String
+    # @rbs return: void
+    def write_bytes_unlocked: (Integer offset, String bytes) -> void
+
     # @rbs delta: Integer
     # @rbs return: Integer
     def grow: (Integer delta) -> Integer
+
+    # @rbs delta: Integer
+    # @rbs return: Integer
+    def grow_unlocked: (Integer delta) -> Integer
 
     # Allocate the zeroed image for a validated snapshot. Every live byte
     # comes from the saved pages, so the old buffer can be discarded.

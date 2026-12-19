@@ -80,7 +80,7 @@ module Wardite
   end
 
   class MemorySection < Section
-    attr_accessor limits: Array[[ Integer, Integer? ]]
+    attr_accessor limits: Array[[ Integer, Integer?, bool ]]
 
     # @rbs return: void
     def initialize: () -> void
@@ -291,7 +291,7 @@ module Wardite
 
     attr_reader table_imports: Array[[ String, String, Symbol, Integer, Integer? ]]
 
-    attr_reader memory_imports: Array[[ String, String, Integer, Integer? ]]
+    attr_reader memory_imports: Array[[ String, String, Integer, Integer?, bool ]]
 
     attr_reader tag_imports: Array[ImportDesc]
 
@@ -311,7 +311,7 @@ module Wardite
 
     attr_reader function_imports: Array[[ String, String, Array[Symbol], Array[Symbol] ]]
 
-    attr_reader memory_imports: Array[[ String, String, Integer, Integer? ]]
+    attr_reader memory_imports: Array[[ String, String, Integer, Integer?, bool ]]
 
     attr_reader table_imports: Array[[ String, String, Symbol, Integer, Integer? ]]
 
@@ -334,8 +334,6 @@ module Wardite
 
     extend Wardite::ValueHelper
 
-    self.@buf: File | StringIO
-
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
     # @rbs host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?
@@ -355,18 +353,21 @@ module Wardite
     # @rbs validate_only: bool
     def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?, ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool, ?allow_initializers: bool) -> Instance
 
+    # @rbs buf: File|StringIO
     # @rbs return: Integer
-    def self.preamble: () -> Integer
+    def self.preamble: (File | StringIO buf) -> Integer
 
+    # @rbs buf: File|StringIO
     # @rbs defer_code: bool
     # @rbs keep_code: bool
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections: (?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected) -> Array[Section]
+    def self.sections: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected) -> Array[Section]
 
+    # @rbs buf: File|StringIO
     # @rbs return: TypeSection
-    def self.type_section: () -> TypeSection
+    def self.type_section: (File | StringIO buf) -> TypeSection
 
     # @rbs sbuf: StringIO|Efflorescence::MIRArtifact::CodeReader
     # @rbs return: Symbol
@@ -379,53 +380,62 @@ module Wardite
     # @rbs return: Symbol
     def self.reference_type: (Integer code, Integer heap, TypeSection? section) -> Symbol
 
+    # @rbs buf: File|StringIO
     # @rbs return: TagSection
-    def self.tag_section: () -> TagSection
+    def self.tag_section: (File | StringIO buf) -> TagSection
 
+    # @rbs buf: File|StringIO
     # @rbs return: ImportSection
     # @rbs types: TypeSection
-    def self.import_section: (TypeSection types) -> ImportSection
+    def self.import_section: (File | StringIO buf, TypeSection types) -> ImportSection
 
     # @rbs sbuf: StringIO
-    # @rbs return: [Integer, Integer?]
-    def self.read_memory_limits: (StringIO sbuf) -> [ Integer, Integer? ]
+    # @rbs return: [Integer, Integer?, bool]
+    def self.read_memory_limits: (StringIO sbuf) -> [ Integer, Integer?, bool ]
 
+    # @rbs buf: File|StringIO
     # @rbs return: MemorySection
-    def self.memory_section: () -> MemorySection
+    def self.memory_section: (File | StringIO buf) -> MemorySection
 
+    # @rbs buf: File|StringIO
     # @rbs return: StartSection
-    def self.start_section: () -> StartSection
+    def self.start_section: (File | StringIO buf) -> StartSection
 
+    # @rbs buf: File|StringIO
     # @rbs return: ElemSection
     # @rbs context: InitializerContext
-    def self.elem_section: (InitializerContext context) -> ElemSection
+    def self.elem_section: (File | StringIO buf, InitializerContext context) -> ElemSection
 
     # @rbs sbuf: StringIO
     # @rbs return: [Symbol, bool]
     # @rbs types: TypeSection
     def self.read_global_type: (StringIO sbuf, TypeSection types) -> [ Symbol, bool ]
 
+    # @rbs buf: File|StringIO
     # @rbs context: InitializerContext
     # @rbs return: GlobalSection
-    def self.global_section: (InitializerContext context) -> GlobalSection
+    def self.global_section: (File | StringIO buf, InitializerContext context) -> GlobalSection
 
+    # @rbs buf: File|StringIO
     # @rbs return: FunctionSection
-    def self.function_section: () -> FunctionSection
+    def self.function_section: (File | StringIO buf) -> FunctionSection
 
     # @rbs sbuf: StringIO
     # @rbs types: TypeSection
     # @rbs return: [Symbol, Integer, Integer?]
     def self.read_table_type: (StringIO sbuf, TypeSection types) -> [ Symbol, Integer, Integer? ]
 
+    # @rbs buf: File|StringIO
     # @rbs return: TableSection
     # @rbs context: InitializerContext
-    def self.table_section: (InitializerContext context) -> TableSection
+    def self.table_section: (File | StringIO buf, InitializerContext context) -> TableSection
 
+    # @rbs buf: File|StringIO
     # @rbs defer_code: bool
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section: (?bool defer_code, ?bool keep_code, ?TypeSection types) -> CodeSection
+    def self.code_section: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?TypeSection types) -> CodeSection
 
     # @rbs bytes: String
     # @rbs defer_code: bool
@@ -469,19 +479,23 @@ module Wardite
     # @rbs return: Op::DecodeSpec
     def self.resolve_spec: (Integer opcode, File | StringIO buf) -> Op::DecodeSpec
 
+    # @rbs buf: File|StringIO
     # @rbs return: DataSection
     # @rbs context: InitializerContext
-    def self.data_section: (InitializerContext context) -> DataSection
+    def self.data_section: (File | StringIO buf, InitializerContext context) -> DataSection
 
+    # @rbs buf: File|StringIO
     # @rbs return: DataCountSection
-    def self.data_count_section: () -> DataCountSection
+    def self.data_count_section: (File | StringIO buf) -> DataCountSection
 
+    # @rbs buf: File|StringIO
     # @rbs return: ExportSection
-    def self.export_section: () -> ExportSection
+    def self.export_section: (File | StringIO buf) -> ExportSection
 
+    # @rbs buf: File|StringIO
     # @rbs selected: Hash[String, Array[String]]
     # @rbs return: nil
-    def self.custom_section: (Hash[String, Array[String]] selected) -> nil
+    def self.custom_section: (File | StringIO buf, Hash[String, Array[String]] selected) -> nil
 
     # @rbs source: File|StringIO
     # @rbs section_end: Integer?

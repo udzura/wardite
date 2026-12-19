@@ -490,6 +490,8 @@ module Wardite
               emit([opcode, dst, address, offset]) if @reachable
               @stack << dst
             end
+          when :atomic
+            translate_atomic(operands)
           when :data_drop
             index = integer_operand(operands[0])
             fail_translation("invalid data index #{index}") unless index.between?(0, @source.data_segments - 1)
@@ -849,6 +851,34 @@ module Wardite
       end
 
       private
+
+      # @rbs operands: Array[Wardite::operandItem]
+      # @rbs return: void
+      def translate_atomic(operands)
+        operation = integer_operand(operands[0])
+        alignment = integer_operand(operands[1])
+        offset = integer_operand(operands[2])
+        memory = integer_operand(operands[3])
+        site = AtomicSite.new(operation, memory, offset, [])
+        unless operation == AtomicSite::FENCE
+          check_memory_index(memory)
+          fail_translation("invalid atomic alignment") unless alignment == site.alignment
+          fail_translation("invalid memory offset") unless offset.between?(0, 0xffffffff)
+        end
+        parameters = site.parameters
+        results = site.results
+        @function.uses_store = true
+        @function.uses_i64 = true if parameters.include?(:i64) || results.include?(:i64)
+        parameters.reverse_each { |type| site.sources << pop_typed(type) }
+        site.sources.reverse!
+        dst = results.empty? ? -1 : register(results.fetch(0))
+        if @reachable
+          id = @function.atomic_sites.size
+          @function.atomic_sites << site
+          emit([Opcode::ATOMIC, dst, id])
+        end
+        @stack << dst if dst >= 0
+      end
 
       # Validate even dead instructions before deciding whether to emit MIR.
       # @rbs code: Symbol
