@@ -24,6 +24,8 @@ module Wardite
 
     attr_accessor :sections #: Array[Section]
 
+    attr_accessor :custom_sections #: Hash[String, Array[String]]
+
     attr_accessor :runtime #: Efflorescence::VM
 
     attr_accessor :types #: Array[Type]

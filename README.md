@@ -120,6 +120,12 @@ The ordinary Wasm cache and its matching artifact share a snapshot identity.
 Ruby callers can load an artifact with `Wardite.new(path: "module.wmir")`.
 [ADR 0030](docs/adr/0030-spinel-sha256-cache-key.md)
 
+Use `Wardite.new(path: path, custom_sections: ["boot"])` to collect selected
+custom sections while decoding a module. `instance.custom_sections.fetch("boot")`
+returns an array of binary payloads in file order, empty if absent. Names are
+matched exactly. By default no custom payloads are retained. The same option
+works with `buffer:`, the MIR cache and WMIR input.
+
 On a cold load, native Spinel translates modules with at least 32 defined
 functions using up to eight workers, including the calling thread. Smaller
 modules and CRuby use one worker by default. Set `WARDITE_MIR_WORKERS=1`
