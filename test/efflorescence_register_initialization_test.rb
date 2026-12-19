@@ -17,6 +17,27 @@ class EfflorescenceRegisterInitializationTest < Test::Unit::TestCase
     result
   end
 
+  test "invocations populate only the pools used by direct and indirect calls" do
+    vm = load_efflorescence(<<~WAT, mir_profile: true, disabled_optimizations: [:all]).runtime
+      (module
+        (type $t (func (result i32)))
+        (table 1 funcref)
+        (elem (i32.const 0) func $f)
+        (func $f (type $t) i32.const 21)
+        #{"(func) " * 128}
+        (func (export "run") (result i32)
+          call $f i32.const 0 call_indirect (type $t) i32.add))
+    WAT
+    allocated = []
+    vm.define_singleton_method(:new_pools) { super().tap { |slots| allocated << slots } }
+    2.times do
+      assert_equal 42, vm.call_unboxed("run", [])
+      assert_equal 2, allocated.last.compact.size
+      assert_equal 3, vm.metrics.frames_created
+    end
+    assert_not_same allocated.first.first, allocated.last.first
+  end
+
   test "only non-parameter locals are cleared on reuse and templates stay independent" do
     fn = E::Function.new(0, [:i32], [:i32], 2)
     temporary = fn.allocate_register(0)

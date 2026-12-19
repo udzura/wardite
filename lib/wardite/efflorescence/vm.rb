@@ -490,7 +490,7 @@ module Wardite
       # Ruby raise/rescue is used to unwind the explicit Wasm call stack.
       # @rbs value: Wardite::Efflorescence::ExceptionValue
       # @rbs frames: Array[Wardite::Efflorescence::Frame]
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs return: Wardite::Efflorescence::Frame
       def propagate(value, frames, pools)
         until frames.empty?
@@ -534,11 +534,15 @@ module Wardite
         ExceptionValue.new(tag, payload, references)
       end
 
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs index: Integer
       # @rbs return: Wardite::Efflorescence::FramePool
       def pool_at(pools, index)
-        pools[index] || raise(Wardite::EvalError, "missing MIR frame pool")
+        pool = pools[index]
+        return pool if pool
+        pool = FramePool.new(@ir.defined_at(index), @reuse_frames, @preparer, @jit)
+        pools[index] = pool
+        pool
       end
 
       # Update in place so a suspended execute_flat retains the same array
@@ -715,16 +719,16 @@ module Wardite
         entry.result_types.empty? ? nil : result
       end
 
-      # @rbs return: Array[Wardite::Efflorescence::FramePool]
+      # @rbs return: Array[Wardite::Efflorescence::FramePool?]
       def new_pools
-        pools = [] #: Array[Wardite::Efflorescence::FramePool]
-        @ir.functions.each { |function| pools << FramePool.new(function, @reuse_frames, @preparer, @jit) }
-        pools
+        # Assigning an index extends the array with nil slots. In particular,
+        # a parked entry does not allocate a pool for every module function.
+        [] #: Array[Wardite::Efflorescence::FramePool?]
       end
 
       # Globals live in @global_bits while frames run. A restored snapshot
       # writes the Store first, so both public calls and resume read it here.
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs active_frames: Array[Wardite::Efflorescence::Frame]
       # @rbs root_entries: Integer
       # @rbs return: Integer
@@ -743,7 +747,7 @@ module Wardite
         active_frames.each { |active| pool_at(pools, active.pool_index).release(active) }
         if @profiling
           created = 0
-          pools.each { |pool| created += pool.created }
+          pools.each { |pool| created += pool.created if pool }
           metrics.frames_created = created
           @metrics = metrics
         end
@@ -816,7 +820,7 @@ module Wardite
       # @rbs destination: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
       # @rbs frames: Array[Wardite::Efflorescence::Frame]
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs return: Wardite::Efflorescence::Frame?
       def execute_direct_host(frame, site_id, destination, metrics, frames, pools)
         site = frame.function.dynamic_site(site_id)
@@ -828,7 +832,7 @@ module Wardite
 
       # Keep table resolution and the additional call locals off the hot path.
       # @rbs frame: Wardite::Efflorescence::Frame
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs frames: Array[Wardite::Efflorescence::Frame]
       # @rbs destination: Integer
       # @rbs site_id: Integer
@@ -1006,7 +1010,7 @@ module Wardite
       end
 
       # @rbs frame: Wardite::Efflorescence::Frame
-      # @rbs pools: Array[Wardite::Efflorescence::FramePool]
+      # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
       # @rbs active_frames: Array[Wardite::Efflorescence::Frame]
       # @rbs return: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
@@ -1191,8 +1195,7 @@ module Wardite
             c = instructions.fetch(pc + 3)
             frame.pc = pc + Lowerer::WIDTH
             call_site = frame.function.call_site(b)
-            pool = pools[call_site.pool_index]
-            raise Wardite::EvalError, "missing MIR frame pool" unless pool
+            pool = pools[call_site.pool_index] || pool_at(pools, call_site.pool_index)
             tail = opcode == Lowerer::TAIL_DIRECT && frame.handlers.empty?
             raise Wardite::StackExhausted, "call stack exhausted" if !tail && (frames.size >= MAX_CALL_FRAMES || frame.caller_slots + registers.size >= MAX_CALLER_SLOTS)
             next_frame = pool.acquire(tail ? frame.return_register : a)
