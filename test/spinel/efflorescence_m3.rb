@@ -93,5 +93,15 @@ File.open(ARGV.fetch(0), "rb") do |file|
     {env: park}
   end)
   check_tasks(instance.runtime)
+  memory = instance.store.memories.fetch(0)
+  table = instance.store.tables.fetch(0)
+  bytes = File.binread(ARGV.fetch(1))
+  memory.write_bytes(0, [40].pack("C"))
+  memory.write_bytes(64, bytes)
+  slot = table.function_slot(5)
+  slot.replace(memory.load_wasm(64, bytes.bytesize, table: table), "f")
+  raise "dynamic call" unless M2Probe.call(instance.runtime, "run", [5, 9, 2]) == 42
+  slot.restore
+  raise "stub" unless M2Probe.call(instance.runtime, "run", [5, 9, 2]) == 7
 end
 puts "M3 host and indirect calls passed"

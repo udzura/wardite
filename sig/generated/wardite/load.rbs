@@ -351,8 +351,9 @@ module Wardite
     # @rbs mir_cache_verify: Symbol
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
+    # @rbs allow_initializers: bool
     # @rbs validate_only: bool
-    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?, ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool) -> Instance
+    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?, ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool, ?allow_initializers: bool) -> Instance
 
     # @rbs return: Integer
     def self.preamble: () -> Integer

@@ -607,8 +607,9 @@ module Wardite
     # @rbs mir_cache_verify: Symbol
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
+    # @rbs allow_initializers: bool
     # @rbs validate_only: bool
-    def self.load_from_buffer(buf, import_object: {}, host: nil, custom_sections: [], enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false)
+    def self.load_from_buffer(buf, import_object: {}, host: nil, custom_sections: [], enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false, allow_initializers: true)
       start = Time.now.to_f #: Float
       unless mir_cache_verify == :checksum || mir_cache_verify == :sha256
         raise ArgumentError, "MIR cache verification must be checksum or sha256"
@@ -648,6 +649,15 @@ module Wardite
       custom_sections.each { |name| selected[name] = [] }
       sections_ = sections(!cache.nil?, true, artifact, selected)
       @buf = buf if cache
+      unless allow_initializers
+        sections_.each do |section|
+          if section.is_a?(StartSection) ||
+              (section.is_a?(ElemSection) && section.table_indices.any? { |idx| idx >= 0 }) ||
+              (section.is_a?(DataSection) && section.segments.any? { |seg| seg.mode == :active })
+            raise LoadError, "dynamic module contains a start function or active segment"
+          end
+        end
+      end
 
       wasi_env = nil
       if emit_wmir || validate_only

@@ -46,6 +46,10 @@ module Wardite
     # @rbs return: String
     def function_type_key: (Integer index) -> String
 
+    # @rbs name: String
+    # @rbs return: FunctionReference
+    def function_reference: (String name) -> FunctionReference
+
     # @rbs return: HashModule
     def as_import_module: () -> HashModule
 
@@ -180,6 +184,14 @@ module Wardite
     # @rbs return: bool
     def range?: (Integer offset, Integer length) -> bool
 
+    # Load generated code without granting automatic WASI or letting its
+    # initialization modify the caller's memory or table before installation.
+    # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs table: Table?
+    # @rbs return: Instance
+    def load_wasm: (Integer offset, Integer length, ?table: Table?) -> Instance
+
     # @rbs offset: Integer
     # @rbs length: Integer
     # @rbs return: String
@@ -238,11 +250,23 @@ module Wardite
 
     attr_accessor refs: Array[tableValue]
 
+    attr_reader patched: bool
+
     # @rbs type: Symbol
     # @rbs init: Integer
     # @rbs max: Integer|nil
     # @rbs return: void
     def initialize: (Symbol type, Integer init, Integer | nil max) -> void
+
+    # @rbs index: Integer
+    # @rbs return: FunctionSlot
+    def function_slot: (Integer index) -> FunctionSlot
+
+    # @rbs index: Integer
+    # @rbs expected: FunctionReference
+    # @rbs replacement: FunctionReference
+    # @rbs return: void
+    def replace_function: (Integer index, FunctionReference expected, FunctionReference replacement) -> void
 
     # @rbs index: Integer
     # @rbs length: Integer
@@ -258,6 +282,22 @@ module Wardite
     # @rbs elem: tableValue
     # @rbs return: void
     def set: (Integer idx, tableValue elem) -> void
+  end
+
+  # A handle owns one existing stub across successive installations.
+  class FunctionSlot
+    # @rbs table: Table
+    # @rbs index: Integer
+    # @rbs original: FunctionReference
+    def initialize: (Table table, Integer index, FunctionReference original) -> untyped
+
+    # @rbs instance: Instance
+    # @rbs name: String
+    # @rbs return: void
+    def replace: (Instance instance, String name) -> void
+
+    # @rbs return: void
+    def restore: () -> void
   end
 
   class Global
