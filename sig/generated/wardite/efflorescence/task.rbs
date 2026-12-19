@@ -1,0 +1,30 @@
+# Generated from lib/wardite/efflorescence/task.rb with RBS::Inline
+
+module Wardite
+  module Efflorescence
+    # A host owns this invocation from creation until it returns or is
+    # discarded. No VM registry keeps parked Fibers alive.
+    class Task
+      class Cancelled < Exception
+      end
+
+      # @rbs @fiber: Fiber?
+      # @rbs vm: Wardite::Efflorescence::VM
+      # @rbs name: String | Symbol
+      # @rbs arguments: Array[Object?]
+      def initialize: (Wardite::Efflorescence::VM vm, String | Symbol name, Array[Object?] arguments) -> untyped
+
+      # @rbs return: bool
+      def alive?: () -> bool
+
+      # @rbs value: Object?
+      # @rbs return: Object?
+      def resume: (?Object? value) -> Object?
+
+      # Unwind through the host callback and VM ensures. Simply dropping
+      # the last Ruby reference would skip frame and JIT cleanup.
+      # @rbs return: void
+      def discard: () -> void
+    end
+  end
+end

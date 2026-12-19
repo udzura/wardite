@@ -163,6 +163,14 @@ instance Store and can re-enter the VM. On CRuby, Efflorescence runs built-in
 WASI `fd_write` and `proc_exit` with unboxed i32 arguments. Spinel supports
 regular host callbacks.
 
+For cooperative scheduling, `runtime.task(name, arguments)` starts a
+`call_unboxed` invocation on its first `resume`. An import can use
+`Fiber.yield(request)` to return control to the scheduler. Pass the reply
+to `task.resume(reply)`. When `task.alive?` becomes false the last return
+value is the guest result. Call `task.discard` on every parked task that
+will never resume, including on shutdown. This unwinds host and VM cleanup
+once. Drive all tasks of an instance on the same thread.
+
 [M4](docs/efflorescence-m4.md) adds i64 and integer conversions, including
 mixed signatures, memory, globals and exception payloads. For an i64 result,
 `runtime.call` returns a `Wardite::I64` and `runtime.call_unboxed` returns a

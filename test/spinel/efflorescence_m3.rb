@@ -67,4 +67,28 @@ hash = Wardite::HashModule.new({
     end
   end
 end
+park = Wardite::HashModule.new({
+  sum: ->(_store, args) do
+    total = M3Host.sum(args)
+    Fiber.yield(total) if total > 3 # The start function adds 1 and 2.
+    total
+  end,
+  wrong: ->(_store, _args) { raise "wrong host called" }
+})
+
+# @rbs vm: Wardite::Efflorescence::VM
+def check_tasks(vm)
+  a = vm.task("direct", [11, 12])
+  b = vm.task("direct", [12, 13])
+  raise "park" unless a.resume == 23 && b.resume == 25
+  a.discard
+  a.discard
+  raise "discard" if a.alive?
+  raise "resume" unless b.resume == 25 && !b.alive?
+end
+
+File.open(ARGV.fetch(0), "rb") do |file|
+  instance = Wardite::BinaryLoader.load_from_buffer(file, enable_wasi: false, import_object: {env: park})
+  check_tasks(instance.runtime)
+end
 puts "M3 host and indirect calls passed"

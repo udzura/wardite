@@ -39,6 +39,46 @@ class EfflorescenceFiberTest < Test::Unit::TestCase
     load_efflorescence(WAT, import_object: {host: host}, mir_profile: true).runtime
   end
 
+  test "discard unwinds the suspended stack once and leaves the other task runnable" do
+    cleaned = []
+    host = {pause: lambda do |_store, args|
+      Fiber.yield(args.first.value)
+    ensure
+      cleaned << args.first.value
+    end, checkpoint: ->(*) {}}
+    vm = load_efflorescence(WAT, import_object: {host: host}, mir_profile: true).runtime
+    a = vm.task("step", [1])
+    b = vm.task("step", [2])
+    assert_equal 1, a.resume
+    assert_equal 2, b.resume
+    2.times { a.discard }
+    assert_false a.alive?
+    assert_raise(Wardite::EvalError) { a.resume }
+    assert_equal [1], cleaned
+    assert_true b.alive?
+    recorder = Recorder.new
+    vm.snapshot = recorder
+    assert_equal [12, 2], b.resume(10)
+    assert_equal [2], recorder.arguments
+    assert_false b.alive?
+    b.discard
+    assert_equal [1, 2], cleaned
+    assert_equal 0, vm.instance_variable_get(:@live_calls)
+  end
+
+  test "discard before start and after a trap leaves the VM usable" do
+    vm = load_efflorescence('(module (func (export "trap") unreachable) (func (export "run") (result i32) i32.const 8))').runtime
+    fresh = vm.task("trap", [])
+    fresh.discard
+    assert_false fresh.alive?
+    assert_raise(Wardite::EvalError) { fresh.resume }
+    failed = vm.task("trap", [])
+    assert_raise(Wardite::Unreachable) { failed.resume }
+    failed.discard
+    assert_equal 8, vm.task("run", []).resume
+    assert_equal 0, vm.instance_variable_get(:@live_calls)
+  end
+
   test "a checkpoint follows the surviving fiber in either resume order" do
     [[1, 2], [2, 1]].each do |first, last|
       vm = runtime
