@@ -88,7 +88,10 @@ def check_tasks(vm)
 end
 
 File.open(ARGV.fetch(0), "rb") do |file|
-  instance = Wardite::BinaryLoader.load_from_buffer(file, enable_wasi: false, import_object: {env: park})
+  instance = Wardite::BinaryLoader.load_from_buffer(file, enable_wasi: false, host: -> (info) do
+    raise "missing imports" if info.function_imports.empty?
+    {env: park}
+  end)
   check_tasks(instance.runtime)
 end
 puts "M3 host and indirect calls passed"

@@ -126,6 +126,36 @@ returns an array of binary payloads in file order, empty if absent. Names are
 matched exactly. By default no custom payloads are retained. The same option
 works with `buffer:`, the MIR cache and WMIR input.
 
+For imports that depend on the module, pass a `host:` callable. It receives
+a `Wardite::ModuleInfo` once after decoding, before linking or running the
+Wasm start function. It can inspect `custom_sections`, `function_imports`
+(module, name, parameters, results), `memory_imports` (module, name, min,
+max), `table_imports`, `global_imports` and `tag_imports`. For example, for
+a module importing `env.memory` and WASI functions:
+
+```ruby
+require "wardite"
+require "wardite/wasi"
+
+host = lambda do |info|
+  _, _, min, max = info.memory_imports.fetch(0)
+  env = Wardite::HashModule.new({})
+  env.memories[:memory] = Wardite::Memory.new(min, max)
+  argv = ["guest", *info.custom_sections.fetch("cmdline")]
+  wasi = Wardite::WasiSnapshotPreview1.new(argv: argv)
+  wasi.override(:sched_yield, -> (_store, _args) { Fiber.yield(:ready); 0 })
+  { env: env, wasi_snapshot_preview1: wasi }
+end
+instance = Wardite.new(path: path, custom_sections: ["cmdline"], host: host)
+```
+
+Bind overrides before loading and drive yielding calls via `runtime.task`.
+The built-in host keeps signature checks for overridden functions. Startup
+snapshots require standard WASI callbacks. For each module name, explicit
+`import_object:` bindings take priority, followed by `host:` bindings and
+then automatic WASI. `enable_wasi: false` disables automatic binding.
+Validation and WMIR compilation skip the host callback.
+
 On a cold load, native Spinel translates modules with at least 32 defined
 functions using up to eight workers, including the calling thread. Smaller
 modules and CRuby use one worker by default. Set `WARDITE_MIR_WORKERS=1`

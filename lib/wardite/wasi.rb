@@ -74,6 +74,8 @@ module Wardite
     # @rbs name: Symbol
     # @rbs return: _WasmCallable
     def callable(name)
+      replacement = @overrides[name]
+      return replacement if replacement
       if RUBY_ENGINE == "spinel"
         raise Wardite::LoadError, "unknown WASI import #{name}" unless IMPORT_PARAMETERS[name]
         ->(store, args) { dispatch_native_import(name, store, args) }
@@ -87,11 +89,13 @@ module Wardite
     attr_accessor :argv #: Array[String]
     attr_accessor :mapdir #: Hash[String, String]
     attr_accessor :dirent_cache #: Hash[Integer, ::Wardite::Wasi::DirentCache]
+    attr_reader :overrides #: Hash[Symbol, _WasmCallable]
 
     # @rbs argv: Array[String]
     # @rbs mapdir: Hash[String, String]
     # @rbs return: void
     def initialize(argv: [], mapdir: {})
+      @overrides = {} #: Hash[Symbol, _WasmCallable]
       @fd_table = {
         0 => STDIN,
         1 => STDOUT,
@@ -102,6 +106,15 @@ module Wardite
       @mapdir = mapdir
 
       @dirent_cache = {}
+    end
+
+    # Call before linking. Existing instances keep their resolved callbacks.
+    # @rbs name: Symbol
+    # @rbs callback: _WasmCallable
+    # @rbs return: void
+    def override(name, callback)
+      raise Wardite::ArgumentError, "unknown WASI override #{name}" unless IMPORT_PARAMETERS.key?(name)
+      @overrides[name] = callback
     end
 
     # @rbs file: IO|File|::Wardite::Wasi::PreopenedDir

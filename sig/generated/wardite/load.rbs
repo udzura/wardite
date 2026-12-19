@@ -305,6 +305,25 @@ module Wardite
     def add_desc: () { (ImportDesc) -> void } -> untyped
   end
 
+  # Available to the host after decoding and before linking or running start.
+  class ModuleInfo
+    attr_reader custom_sections: Hash[String, Array[String]]
+
+    attr_reader function_imports: Array[[ String, String, Array[Symbol], Array[Symbol] ]]
+
+    attr_reader memory_imports: Array[[ String, String, Integer, Integer? ]]
+
+    attr_reader table_imports: Array[[ String, String, Symbol, Integer, Integer? ]]
+
+    attr_reader global_imports: Array[ImportSection::GlobalImport]
+
+    attr_reader tag_imports: Array[[ String, String, Array[Symbol] ]]
+
+    # @rbs sections: Array[Section]
+    # @rbs custom_sections: Hash[String, Array[String]]
+    def initialize: (Array[Section] sections, Hash[String, Array[String]] custom_sections) -> untyped
+  end
+
   module BinaryLoader
     # Data count and exception tags precede sections with lower numeric IDs.
     SECTION_ORDER: untyped
@@ -319,6 +338,7 @@ module Wardite
 
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
+    # @rbs host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?
     # @rbs custom_sections: Array[String]
     # @rbs enable_wasi: boolish
     # @rbs engine: Symbol
@@ -332,7 +352,7 @@ module Wardite
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
     # @rbs validate_only: bool
-    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool) -> Instance
+    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?, ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool) -> Instance
 
     # @rbs return: Integer
     def self.preamble: () -> Integer

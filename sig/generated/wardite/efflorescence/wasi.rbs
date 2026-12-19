@@ -7,10 +7,6 @@ module Wardite
 
       PROC_EXIT_ARGUMENTS: untyped
 
-      # @rbs fnname: Symbol
-      # @rbs return: Wardite::_WasmCallable
-      def callable: (Symbol fnname) -> Wardite::_WasmCallable
-
       # @rbs environment: Wardite::Efflorescence::WasiSnapshotPreview1
       # @rbs function: Wardite::ExternalFunction
       # @rbs return: Wardite::Efflorescence::_WasiCallable?
