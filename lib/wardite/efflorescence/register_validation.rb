@@ -401,7 +401,11 @@ module Wardite
       def validate_extended_instruction(function, instruction, read_count, destination)
         opcode = instruction[0]
         types = Opcode.extended_alu_types(opcode)
-        if opcode == Opcode::DATA_DROP
+        if opcode == Opcode::ATOMIC
+          site = function.atomic_sites.fetch(instruction[2])
+          check_reads(function, instruction, site.parameters, 0, read_count)
+          check_result(function, destination, site.results)
+        elsif opcode == Opcode::DATA_DROP
           raise TranslationError, "invalid data segment index" if instruction[1] < 0
         elsif opcode.between?(Opcode::TABLE_SET, Opcode::ELEM_DROP)
           check_register(function, destination, :i32) if destination >= 0

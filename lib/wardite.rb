@@ -468,21 +468,21 @@ module Wardite
       end
 
       @memories = []
-      import_section.memory_imports.each do |mod, name, min, max|
+      import_section.memory_imports.each do |mod, name, min, max, shared|
         host = self.modules.fetch(mod.to_sym) { self.modules.default(mod.to_sym) }
         memory = host.is_a?(HashModule) ? host.memories.fetch(name.to_sym, nil) : nil
         raise LinkError, "incompatible import type" if !memory && host.is_a?(HashModule) && host.export_named?(name.to_sym)
         raise LinkError, "unknown import" unless memory
         actual_max = memory.max
-        unless memory.current >= min && (!max || (actual_max && actual_max <= max))
+        unless memory.shared? == shared && memory.current >= min && (!max || (actual_max && actual_max <= max))
           raise LinkError, "incompatible import type"
         end
         @memories << memory
       end
       memory_section = inst.memory_section
       if memory_section
-        memory_section.limits.each do |(min, max)|
-          self.memories << Memory.new(validate_only ? 0 : min, max)
+        memory_section.limits.each do |(min, max, shared)|
+          self.memories << Memory.new(validate_only ? 0 : min, max, shared: shared)
         end
 
       end
@@ -622,10 +622,17 @@ module Wardite
     attr_accessor :current #: Integer
     attr_accessor :max #: Integer|nil
 
+    attr_reader :shared_state #: Efflorescence::SharedMemoryState?
+
     # @rbs min: Integer
     # @rbs max: Integer|nil
+    # @rbs shared: bool
     # @rbs return: void
-    def initialize(min, max)
+    def initialize(min, max, shared: false)
+      if shared && !(max && min >= 0 && min <= max && max <= MAX_PAGES)
+        raise ArgumentError, "shared memory requires valid memory32 limits and a maximum"
+      end
+      @shared_state = shared ? Efflorescence::SharedMemoryState.new : nil
       if RUBY_ENGINE == "spinel"
         buffer = IO::Buffer.new(min * PAGE_SIZE)
         @storage = @buffer = buffer
@@ -634,6 +641,11 @@ module Wardite
       end
       @current = min
       @max = max
+    end
+
+    # @rbs return: bool
+    def shared?
+      !@shared_state.nil?
     end
 
     # The CRuby host API retains the mutable backing String.
@@ -658,6 +670,7 @@ module Wardite
 
     # @rbs return: Integer
     def bytesize
+      return @current * PAGE_SIZE if @shared_state
       RUBY_ENGINE == "spinel" ? buffer.size : data.bytesize
     end
 
@@ -688,6 +701,15 @@ module Wardite
     # @rbs length: Integer
     # @rbs return: String
     def read_bytes(offset, length)
+      state = @shared_state
+      return state.lock.synchronize { read_bytes_unlocked(offset, length) } if state
+      read_bytes_unlocked(offset, length)
+    end
+
+    # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs return: String
+    def read_bytes_unlocked(offset, length)
       raise EvalError, "invalid memory range" unless range?(offset, length)
       return "".b if length == 0
       if RUBY_ENGINE == "spinel"
@@ -696,10 +718,26 @@ module Wardite
         data.byteslice(offset, length) || raise(EvalError, "invalid memory range")
       end
     end
+    private :read_bytes_unlocked
 
     # @rbs offset: Integer
     # @rbs return: Integer
     def read_u8(offset)
+      return read_u8_shared(offset) if @shared_state
+      read_u8_unlocked(offset)
+    end
+
+    # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u8_shared(offset)
+      state = @shared_state || raise(Wardite::EvalError, "missing shared memory state")
+      state.lock.synchronize { read_u8_unlocked(offset) }
+    end
+    private :read_u8_shared
+
+    # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u8_unlocked(offset)
       if RUBY_ENGINE == "spinel"
         view = buffer
         raise EvalError, "out of bounds memory access" unless offset >= 0 && offset < view.size
@@ -713,10 +751,19 @@ module Wardite
         bytes.getbyte(offset) || raise(EvalError, "missing checked memory byte")
       end
     end
+    private :read_u8_unlocked
 
     # @rbs offset: Integer
     # @rbs return: Integer
     def read_u32(offset)
+      state = @shared_state
+      return state.lock.synchronize { read_u32_unlocked(offset) } if state
+      read_u32_unlocked(offset)
+    end
+
+    # @rbs offset: Integer
+    # @rbs return: Integer
+    def read_u32_unlocked(offset)
       raise EvalError, "invalid memory range" unless range?(offset, 4)
       if RUBY_ENGINE == "spinel"
         Integer(buffer.get_value(:u32, offset))
@@ -724,11 +771,21 @@ module Wardite
         Integer(data.unpack1("V", offset: offset))
       end
     end
+    private :read_u32_unlocked
 
     # @rbs offset: Integer
     # @rbs bytes: String
     # @rbs return: void
     def write_bytes(offset, bytes)
+      state = @shared_state
+      return state.lock.synchronize { write_bytes_unlocked(offset, bytes) } if state
+      write_bytes_unlocked(offset, bytes)
+    end
+
+    # @rbs offset: Integer
+    # @rbs bytes: String
+    # @rbs return: void
+    def write_bytes_unlocked(offset, bytes)
       length = bytes.bytesize
       raise EvalError, "invalid memory range" unless range?(offset, length)
       return if length == 0
@@ -738,26 +795,35 @@ module Wardite
         data[offset, length] = bytes
       end
     end
+    private :write_bytes_unlocked
 
     # @rbs delta: Integer
     # @rbs return: Integer
     def grow(delta)
-      previous = current
-      if RUBY_ENGINE == "spinel"
-        declared = max
-        limit = declared && declared < MAX_PAGES ? declared : MAX_PAGES
-        return -1 if delta < 0 || previous > limit || delta > limit - previous
-        return previous if delta == 0
+      state = @shared_state
+      return state.lock.synchronize { grow_unlocked(delta) } if state
+      grow_unlocked(delta)
+    end
 
+    # @rbs delta: Integer
+    # @rbs return: Integer
+    def grow_unlocked(delta)
+      previous = current
+      declared = max
+      limit = declared && declared < MAX_PAGES ? declared : MAX_PAGES
+      return -1 if delta < 0 || previous > limit || delta > limit - previous
+      return previous if delta == 0
+      if RUBY_ENGINE == "spinel"
         return -1 unless grow_buffer(previous + delta, limit)
       else
-        declared = max
-        return -1 if declared && previous + delta > declared
         self.data = data + String.new("\0" * (delta * PAGE_SIZE))
       end
       self.current = previous + delta
       previous
+    rescue NoMemoryError
+      -1
     end
+    private :grow_unlocked
 
     # Allocate the zeroed image for a validated snapshot. Every live byte
     # comes from the saved pages, so the old buffer can be discarded.

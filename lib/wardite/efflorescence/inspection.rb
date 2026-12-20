@@ -159,6 +159,9 @@ module Wardite
           function.throw_sites.each_with_index do |site, i|
             lines << "  throw #{i}: tag=#{site.tag_index} payload=#{site.payload_registers.inspect}"
           end
+          function.atomic_sites.each_with_index do |site, i|
+            lines << "  atomic #{i}: op=0x#{site.operation.to_s(16)} sources=#{site.sources.inspect} memory=#{site.memory} offset=#{site.offset}"
+          end
           function.memory_sites.each_with_index do |site, i|
             lines << "  memory #{i}: sources=#{site.sources.inspect} memory=#{site.memory_index} source_memory=#{site.source_memory_index} data=#{site.data_index}"
           end

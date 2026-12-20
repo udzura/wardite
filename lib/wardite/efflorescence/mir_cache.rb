@@ -14,7 +14,7 @@ module Wardite
     class MIRCache
       MAGIC = "WARDMIR\0".b
       FORMAT_VERSION = 3
-      CODE_VERSION = 23
+      CODE_VERSION = 24
       DIGEST_SIZE = 32
       LENGTH_SIZE = 8
       INTEGRITY_SIZE = LENGTH_SIZE + 2 * DIGEST_SIZE
@@ -211,6 +211,11 @@ module Wardite
             integers(site.memory_index, site.source_memory_index, site.data_index)
             vector(site.sources)
           end
+          integers(function.atomic_sites.size)
+          function.atomic_sites.each do |site|
+            integers(site.operation, site.memory, site.offset)
+            vector(site.sources)
+          end
           integers(function.table_sites.size)
           function.table_sites.each do |site|
             integers(site.table, site.source)
@@ -254,6 +259,7 @@ module Wardite
           when EH_ENTER then :handler
           when EH_TRIM then :depth
           when THROW then :throw
+          when ATOMIC then :atomic
           when DATA_DROP then :data_drop
           when MEMORY_INIT, MEMORY_COPY, MEMORY_FILL then :bulk
           when MEMORY_SIZE, MEMORY_GROW then :memory
@@ -440,6 +446,18 @@ module Wardite
             function.indexed_accesses << IndexedAccess.new(memory, offset & 0xffffffff, alignment, sign == 1, type)
           end
           @reader.count(16).times { function.memory_sites << read_memory_site(function) }
+          @reader.count(16).times do
+            operation, memory, offset = @reader.integer, @reader.integer, @reader.integer & 0xffffffff
+            raise Invalid unless AtomicSite.valid?(operation)
+            if operation == AtomicSite::FENCE
+              raise Invalid unless memory.zero? && offset.zero?
+            else
+              raise Invalid unless memory.between?(0, @memory_count - 1)
+            end
+            site = AtomicSite.new(operation, memory, offset, @reader.vector("l<", 4))
+            check_arguments(function, site.sources, site.parameters)
+            function.atomic_sites << site
+          end
           @reader.count(12).times do
             table, source = @reader.integer, @reader.integer
             function.table_sites << TableSite.new(table, source, @reader.vector("l<", 4))
@@ -593,6 +611,8 @@ module Wardite
             when :handler then at(function.flat_handlers, a)
             when :depth then raise Invalid unless a.between?(0, function.flat_handlers.size)
             when :throw then at(function.throw_sites, a)
+            when :atomic
+              check_result(function, a, at(function.atomic_sites, b).results)
             when :bulk
               site = at(function.memory_sites, a)
               raise Invalid unless opcode == MEMORY_INIT ? site.data_index >= 0 : site.data_index == -1

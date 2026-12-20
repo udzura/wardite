@@ -23,7 +23,7 @@ class HostBindingsTest < Test::Unit::TestCase
     observed = []
     host = lambda do |info|
       assert_equal [["env", "report", [:i32], []]], info.function_imports
-      assert_equal [["env", "memory", 1, 2]], info.memory_imports
+      assert_equal [["env", "memory", 1, 2, false]], info.memory_imports
       env = Wardite::HashModule.new(report: -> (_store, args) { observed << args.first.value; nil })
       mem = env.memories[:memory] = Wardite::Memory.new(2, 2)
       mem.write_bytes(0, info.custom_sections.fetch("boot").fetch(0))

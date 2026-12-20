@@ -130,6 +130,10 @@ module Wardite
 
       private
 
+      # @rbs operands: Array[Wardite::operandItem]
+      # @rbs return: void
+      def translate_atomic: (Array[Wardite::operandItem] operands) -> void
+
       # Validate even dead instructions before deciding whether to emit MIR.
       # @rbs code: Symbol
       # @rbs operands: Array[Wardite::operandItem]

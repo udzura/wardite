@@ -236,6 +236,7 @@ module Wardite
       EXN_GLOBAL_GET = 217
       EXN_GLOBAL_SET = 218
       DATA_DROP = 219
+      ATOMIC = 220
       # The remaining three instructions retain their ordinary four-word slots.
       SEQUENCE_HEADS = [I32_ADD, I32_ADD_IMM, I32_ADD_IMM, I32_LOAD8_U, I32_ADD_IMM, I32_ADD_IMM].freeze #: Array[Integer]
 
@@ -269,7 +270,7 @@ module Wardite
                  F32_LOAD F64_LOAD F32_STORE F64_STORE
                  F32_GLOBAL_GET F64_GLOBAL_GET F32_GLOBAL_SET F64_GLOBAL_SET
                  BR_IF_I64_EQ I32_EXTRACT_I64
-                 I32_TABLE_STORE8 I64_BYTE_LOOKUP I32_BYTE_MUL_ADD I32_BYTE_ADD_STORE I32_DIV_U_STORE8 I64_BYTE_LOOKUP_BR_EQ RESULT_SET RESULT_GET REF_IS_NULL TABLE_GET TABLE_SET TABLE_SIZE TABLE_GROW TABLE_FILL TABLE_COPY TABLE_INIT ELEM_DROP REF_AS_NON_NULL INDEXED_LOAD INDEXED_STORE EXN_GLOBAL_GET EXN_GLOBAL_SET DATA_DROP].freeze
+                 I32_TABLE_STORE8 I64_BYTE_LOOKUP I32_BYTE_MUL_ADD I32_BYTE_ADD_STORE I32_DIV_U_STORE8 I64_BYTE_LOOKUP_BR_EQ RESULT_SET RESULT_GET REF_IS_NULL TABLE_GET TABLE_SET TABLE_SIZE TABLE_GROW TABLE_FILL TABLE_COPY TABLE_INIT ELEM_DROP REF_AS_NON_NULL INDEXED_LOAD INDEXED_STORE EXN_GLOBAL_GET EXN_GLOBAL_SET DATA_DROP ATOMIC].freeze
 
       # Each signature lists the destination type followed by the source types.
       I64_ALU_TYPES = {
@@ -447,7 +448,7 @@ module Wardite
             [1, 2]
           when THROW_REF
             [1]
-          when DATA_DROP, TABLE_SET..ELEM_DROP, RESULT_GET, BR, TRAP, PROFILE, EH_ENTER, EH_TRIM, THROW, GLOBAL_GET, MEMORY_SIZE, MEMORY_INIT, MEMORY_COPY, MEMORY_FILL, CALL_HOST
+          when ATOMIC, DATA_DROP, TABLE_SET..ELEM_DROP, RESULT_GET, BR, TRAP, PROFILE, EH_ENTER, EH_TRIM, THROW, GLOBAL_GET, MEMORY_SIZE, MEMORY_INIT, MEMORY_COPY, MEMORY_FILL, CALL_HOST
             [] #: Array[Integer]
           else
             types = extended_alu_types(opcode)
@@ -522,7 +523,7 @@ module Wardite
       # @rbs return: Integer
       def self.destination(instruction)
         opcode = instruction[0]
-        if opcode.between?(I32_TABLE_STORE8, I64_BYTE_LOOKUP_BR_EQ) || opcode == TABLE_SIZE || opcode == TABLE_GROW || opcode == INDEXED_LOAD || opcode == RESULT_GET || opcode == REF_IS_NULL || opcode == REF_AS_NON_NULL || opcode == TABLE_GET || opcode <= I32_EQZ || opcode == CALL || dynamic_call?(opcode) ||
+        if opcode == ATOMIC || opcode.between?(I32_TABLE_STORE8, I64_BYTE_LOOKUP_BR_EQ) || opcode == TABLE_SIZE || opcode == TABLE_GROW || opcode == INDEXED_LOAD || opcode == RESULT_GET || opcode == REF_IS_NULL || opcode == REF_AS_NON_NULL || opcode == TABLE_GET || opcode <= I32_EQZ || opcode == CALL || dynamic_call?(opcode) ||
             (opcode >= I32_ADD_IMM && opcode <= I32_SHR_U_IMM) ||
             opcode == I32_XOR_SHR_U_IMM || opcode == I32_XOR_SHL_IMM ||
             (opcode >= I32_EQ && opcode <= COPY_REF) || opcode == GLOBAL_GET ||
@@ -543,7 +544,7 @@ module Wardite
       # @rbs opcode: Integer
       # @rbs return: bool
       def self.may_trap?(opcode)
-        opcode == INDEXED_LOAD || opcode == INDEXED_STORE || opcode == TRAP || opcode == REF_AS_NON_NULL || opcode == TABLE_SET || opcode.between?(TABLE_FILL, TABLE_INIT) || opcode == TABLE_GET || opcode == CALL_INDIRECT || opcode == THROW_REF || (opcode >= I32_DIV_S && opcode <= I32_REM_U) ||
+        opcode == ATOMIC || opcode == INDEXED_LOAD || opcode == INDEXED_STORE || opcode == TRAP || opcode == REF_AS_NON_NULL || opcode == TABLE_SET || opcode.between?(TABLE_FILL, TABLE_INIT) || opcode == TABLE_GET || opcode == CALL_INDIRECT || opcode == THROW_REF || (opcode >= I32_DIV_S && opcode <= I32_REM_U) ||
           (opcode >= I32_LOAD && opcode <= I32_STORE16) || memory_site?(opcode) ||
           (opcode >= I32_TRUNC_F32_S && opcode <= I64_TRUNC_F64_U) ||
           (opcode > CALL_INDIRECT && (EXTENDED_LOAD_TYPES.key?(opcode) || EXTENDED_STORE_TYPES.key?(opcode) ||
@@ -572,7 +573,7 @@ module Wardite
       # @rbs opcode: Integer
       # @rbs return: bool
       def self.reads_store?(opcode)
-        opcode == INDEXED_LOAD || opcode == TABLE_GET || opcode == TABLE_SIZE || opcode == TABLE_COPY || opcode == GLOBAL_GET || (opcode >= I32_LOAD && opcode <= I32_LOAD16_U) ||
+        opcode == ATOMIC || opcode == INDEXED_LOAD || opcode == TABLE_GET || opcode == TABLE_SIZE || opcode == TABLE_COPY || opcode == GLOBAL_GET || (opcode >= I32_LOAD && opcode <= I32_LOAD16_U) ||
           opcode == MEMORY_SIZE || opcode == MEMORY_GROW || opcode == MEMORY_INIT || opcode == MEMORY_COPY ||
           (opcode > CALL_INDIRECT && (EXTENDED_GLOBAL_GET_TYPES.key?(opcode) || EXTENDED_LOAD_TYPES.key?(opcode)))
       end
@@ -580,7 +581,7 @@ module Wardite
       # @rbs opcode: Integer
       # @rbs return: bool
       def self.writes_store?(opcode)
-        opcode == DATA_DROP || opcode == INDEXED_STORE || opcode == TABLE_SET || opcode.between?(TABLE_GROW, ELEM_DROP) ||
+        opcode == ATOMIC || opcode == DATA_DROP || opcode == INDEXED_STORE || opcode == TABLE_SET || opcode.between?(TABLE_GROW, ELEM_DROP) ||
           opcode == GLOBAL_SET || (opcode >= I32_STORE && opcode <= I32_STORE16) ||
           opcode == MEMORY_GROW || memory_site?(opcode) ||
           (opcode > CALL_INDIRECT && (EXTENDED_GLOBAL_SET_TYPES.key?(opcode) || EXTENDED_STORE_TYPES.key?(opcode)))
@@ -789,7 +790,7 @@ module Wardite
       # Fixed register operands shared with MIR2 bytecode validation. Calls
       # and returns also have signature-dependent operands at position one.
       FIXED_REGISTER_MASKS = Opcode::NAMES.each_index.map do |opcode|
-        next 0 if opcode == Opcode::CALL || opcode == Opcode::RETURN
+        next 0 if opcode == Opcode::CALL || opcode == Opcode::RETURN || opcode == Opcode::ATOMIC
 
         instruction = Instruction.new([opcode, 0, 0, 0])
         positions = Opcode.read_positions(instruction)
@@ -803,7 +804,7 @@ module Wardite
       def visit_registers!(mapping, rename)
         opcode = self[0]
         mask = FIXED_REGISTER_MASKS.fetch(opcode)
-        if opcode == Opcode::CALL || opcode == Opcode::RETURN || Opcode.dynamic_call?(opcode)
+        if opcode == Opcode::CALL || opcode == Opcode::RETURN || opcode == Opcode::ATOMIC || Opcode.dynamic_call?(opcode)
           mask |= 1 if self[1] >= 0
         end
         visit_register!(1, mapping, rename) if (mask & 1) != 0
@@ -901,6 +902,11 @@ module Wardite
       # @rbs return: Array[Wardite::Efflorescence::IndexedAccess]
       def indexed_accesses
         @indexed_accesses ||= [] #: Array[Wardite::Efflorescence::IndexedAccess]
+      end
+
+      # @rbs return: Array[AtomicSite]
+      def atomic_sites
+        @atomic_sites ||= [] #: Array[AtomicSite]
       end
 
       # @rbs return: Array[TableSite]
@@ -1095,6 +1101,7 @@ module Wardite
       def map_side_registers!
         throw_sites.each { |site| site.payload_registers.map! { |slot| yield(slot) } }
         table_sites.each { |site| site.table_operands.map! { |slot| yield(slot) } }
+        @atomic_sites&.each { |site| site.sources.map! { |slot| yield(slot) } }
         memory_sites.each { |site| site.sources.map! { |slot| yield(slot) } }
         dynamic_sites.each { |site| site.arguments.map! { |slot| yield(slot) } }
         handlers.each do |handler|
@@ -1137,6 +1144,8 @@ module Wardite
           throw_sites.fetch(instruction[1]).payload_registers
         elsif opcode.between?(Opcode::TABLE_SET, Opcode::ELEM_DROP)
           table_sites.fetch(instruction[2]).table_operands
+        elsif opcode == Opcode::ATOMIC
+          atomic_sites.fetch(instruction[2]).sources
         elsif Opcode.memory_site?(opcode)
           memory_site(instruction[1]).sources
         elsif Opcode.dynamic_call?(opcode)
@@ -1164,6 +1173,7 @@ module Wardite
         @throw_sites = body.throw_sites
         @indexed_accesses = body.indexed_accesses
         @table_sites = body.table_sites
+        @atomic_sites = body.atomic_sites
         @memory_sites = body.memory_sites
         @dynamic_sites = body.dynamic_sites
         @bytecode = body.bytecode
@@ -1181,6 +1191,9 @@ module Wardite
         dynamic_sites.each { |site| result.dynamic_sites << site.copy }
         result.indexed_accesses.concat(indexed_accesses)
         table_sites.each { |site| result.table_sites << TableSite.new(site.table, site.source, site.table_operands.dup) }
+        @atomic_sites&.each do |site|
+          result.atomic_sites << AtomicSite.new(site.operation, site.memory, site.offset, site.sources.dup)
+        end
         memory_sites.each { |site| result.memory_sites << site.copy }
         handlers.each { |handler| result.handlers << handler.copy }
         throw_sites.each { |site| result.throw_sites << site.copy }

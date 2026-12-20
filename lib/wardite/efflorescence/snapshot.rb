@@ -50,6 +50,7 @@ module Wardite
       def initialize(directory, instance, mir_cache)
         wasi = instance.wasi || raise(Wardite::ArgumentError, "snapshot requires WASI")
         raise Wardite::ArgumentError, "snapshot requires standard WASI callbacks" unless wasi.overrides.empty?
+        raise Wardite::ArgumentError, "snapshot cannot capture shared memory" if instance.store.memories.any?(&:shared?)
         @wasi = wasi
         @fds = wasi.fd_table.keys.sort
         @fd_count = wasi.fd_count

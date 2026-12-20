@@ -1,0 +1,96 @@
+# Generated from lib/wardite/efflorescence/atomic.rb with RBS::Inline
+
+module Wardite
+  module Efflorescence
+    # The numeric 0xfe instructions use the same seven widths in each family.
+    # A site keeps its register operands in Wasm order, including the address.
+    class AtomicSite
+      NOTIFY: ::Integer
+
+      WAIT32: ::Integer
+
+      WAIT64: ::Integer
+
+      FENCE: ::Integer
+
+      LOAD: ::Integer
+
+      STORE: ::Integer
+
+      ADD: ::Integer
+
+      SUB: ::Integer
+
+      AND: ::Integer
+
+      OR: ::Integer
+
+      XOR: ::Integer
+
+      XCHG: ::Integer
+
+      CMPXCHG: ::Integer
+
+      ALIGNMENTS: Array[Integer]
+
+      attr_reader operation: Integer
+
+      attr_reader memory: Integer
+
+      attr_reader offset: Integer
+
+      attr_reader sources: Array[Integer]
+
+      attr_reader family: Integer
+
+      attr_reader alignment: Integer
+
+      # @rbs operation: Integer
+      # @rbs return: bool
+      def self.valid?: (Integer operation) -> bool
+
+      # @rbs operation: Integer
+      # @rbs memory: Integer
+      # @rbs offset: Integer
+      # @rbs sources: Array[Integer]
+      def initialize: (Integer operation, Integer memory, Integer offset, Array[Integer] sources) -> untyped
+
+      # @rbs return: Array[Symbol]
+      def parameters: () -> Array[Symbol]
+
+      # @rbs return: Array[Symbol]
+      def results: () -> Array[Symbol]
+    end
+
+    # A memory owns its lock and address-specific waiters across instances.
+    # Notify marks each selected waiter before waking it. A second notify
+    # cannot select the same waiter while it is reacquiring the lock.
+    class SharedMemoryState
+      attr_reader lock: Mutex
+
+      class Waiter
+        attr_reader address: Integer
+
+        attr_reader condition: ConditionVariable
+
+        attr_accessor notified: bool
+
+        # @rbs address: Integer
+        def initialize: (Integer address) -> untyped
+      end
+
+      def initialize: () -> void
+
+      # Both methods run with the same lock held as the value comparison.
+      # @rbs address: Integer
+      # @rbs count: Integer
+      # @rbs return: Integer
+      def notify: (Integer address, Integer count) -> Integer
+
+      # @rbs address: Integer
+      # @rbs timeout: Integer
+      # @rbs return: Integer
+      def wait: (Integer address, Integer timeout) -> Integer
+    end
+  end
+end
