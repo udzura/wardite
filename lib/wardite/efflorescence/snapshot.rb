@@ -49,6 +49,7 @@ module Wardite
       # @rbs mir_cache: Wardite::Efflorescence::MIRCache
       def initialize(directory, instance, mir_cache)
         wasi = instance.wasi || raise(Wardite::ArgumentError, "snapshot requires WASI")
+        raise Wardite::ArgumentError, "snapshot requires standard WASI callbacks" unless wasi.overrides.empty?
         @wasi = wasi
         @fds = wasi.fd_table.keys.sort
         @fd_count = wasi.fd_count

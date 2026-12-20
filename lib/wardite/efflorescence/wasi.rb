@@ -9,16 +9,11 @@ module Wardite
       FD_WRITE_ARGUMENTS = [0, 1, 2, 3].freeze
       PROC_EXIT_ARGUMENTS = [0].freeze
 
-      # @rbs fnname: Symbol
-      # @rbs return: Wardite::_WasmCallable
-      def callable(fnname)
-        public_method(fnname)
-      end
-
       # @rbs environment: Wardite::Efflorescence::WasiSnapshotPreview1
       # @rbs function: Wardite::ExternalFunction
       # @rbs return: Wardite::Efflorescence::_WasiCallable?
       def self.unboxed_callable(environment, function)
+        return unless environment.instance_of?(WasiSnapshotPreview1) && !environment.overrides.key?(function.name)
         case function.name
         when :fd_write
           environment.method(:fd_write_from_registers)

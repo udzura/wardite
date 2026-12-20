@@ -547,6 +547,40 @@ module Wardite
     end
   end
 
+  # Available to the host after decoding and before linking or running start.
+  class ModuleInfo
+    attr_reader :custom_sections #: Hash[String, Array[String]]
+    attr_reader :function_imports #: Array[[String, String, Array[Symbol], Array[Symbol]]]
+    attr_reader :memory_imports #: Array[[String, String, Integer, Integer?]]
+    attr_reader :table_imports #: Array[[String, String, Symbol, Integer, Integer?]]
+    attr_reader :global_imports #: Array[ImportSection::GlobalImport]
+    attr_reader :tag_imports #: Array[[String, String, Array[Symbol]]]
+
+    # @rbs sections: Array[Section]
+    # @rbs custom_sections: Hash[String, Array[String]]
+    def initialize(sections, custom_sections)
+      @custom_sections = custom_sections
+      @function_imports = []
+      @tag_imports = []
+      imports = sections.find { |s| s.is_a?(ImportSection) }
+      imports = ImportSection.new unless imports.is_a?(ImportSection)
+      @memory_imports = imports.memory_imports
+      @table_imports = imports.table_imports
+      @global_imports = imports.global_imports
+      types = sections.find { |s| s.is_a?(TypeSection) }
+      imports.imports.each do |desc|
+        index = desc.sig_index
+        raise InvalidModule, "invalid import type index #{index}" unless types.is_a?(TypeSection) && types.defined_types[index]
+        @function_imports << [desc.module_name, desc.name, types.defined_types.fetch(index), types.defined_results.fetch(index)]
+      end
+      imports.tag_imports.each do |desc|
+        index = desc.sig_index
+        raise InvalidModule, "invalid tag type index #{index}" unless types.is_a?(TypeSection) && types.defined_types[index]
+        @tag_imports << [desc.module_name, desc.name, types.defined_types.fetch(index)]
+      end
+    end
+  end
+
   module BinaryLoader
     # Data count and exception tags precede sections with lower numeric IDs.
     SECTION_ORDER = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 11, 6].freeze
@@ -560,6 +594,7 @@ module Wardite
 
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
+    # @rbs host: (^(ModuleInfo) -> Hash[Symbol, wasmModuleSrc])?
     # @rbs custom_sections: Array[String]
     # @rbs enable_wasi: boolish
     # @rbs engine: Symbol
@@ -573,7 +608,7 @@ module Wardite
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
     # @rbs validate_only: bool
-    def self.load_from_buffer(buf, import_object: {}, custom_sections: [], enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false)
+    def self.load_from_buffer(buf, import_object: {}, host: nil, custom_sections: [], enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false)
       start = Time.now.to_f #: Float
       unless mir_cache_verify == :checksum || mir_cache_verify == :sha256
         raise ArgumentError, "MIR cache verification must be checksum or sha256"
@@ -622,38 +657,50 @@ module Wardite
           next unless section.is_a?(ImportSection)
           placeholders = {} #: Hash[Symbol, HashModule]
           section.table_imports.each do |mod, name, type, min, max|
-            host = placeholders[mod.to_sym] ||= HashModule.new({})
-            host.tables[name.to_sym] = Table.new(type, min, max)
+            placeholder = placeholders[mod.to_sym] ||= HashModule.new({})
+            placeholder.tables[name.to_sym] = Table.new(type, min, max)
           end
           section.memory_imports.each do |mod, name, min, max|
-            host = placeholders[mod.to_sym] ||= HashModule.new({})
-            host.memories[name.to_sym] = Memory.new(min, max)
+            placeholder = placeholders[mod.to_sym] ||= HashModule.new({})
+            placeholder.memories[name.to_sym] = Memory.new(min, max)
           end
           section.global_imports.each do |desc|
-            host = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
-            host.globals[desc.name.to_sym] = Global.numeric(desc.type, desc.mutable)
+            placeholder = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
+            placeholder.globals[desc.name.to_sym] = Global.numeric(desc.type, desc.mutable)
           end
           section.tag_imports.each do |desc|
             types = sections_.find { |item| item.is_a?(TypeSection) }
             raise LoadError, "missing tag type" unless types.is_a?(TypeSection)
-            host = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
-            host.tags[desc.name.to_sym] = Efflorescence::Tag.new(types.defined_types.fetch(desc.sig_index), types.type_keys.fetch(desc.sig_index))
+            placeholder = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
+            placeholder.tags[desc.name.to_sym] = Efflorescence::Tag.new(types.defined_types.fetch(desc.sig_index), types.type_keys.fetch(desc.sig_index))
           end
           section.imports.each do |desc|
             placeholder = placeholders[desc.module_name.to_sym] ||= HashModule.new({})
             placeholder.register_function(desc.name.to_sym, -> (_store, _args) { raise LoadError, "host call during WMIR compilation" })
           end
-          placeholders.each { |name, host| import_object[name] = host }
+          placeholders.each { |name, placeholder| import_object[name] = placeholder }
         end
-      elsif enable_wasi && sections_.any? { |section| section.is_a?(ImportSection) &&
-          section.imports.any? { |import| import.module_name == "wasi_snapshot_preview1" } }
-        wasi_env = if RUBY_ENGINE == "spinel"
-          Wardite::WasiSnapshotPreview1.new
-        else
-          require "wardite/efflorescence/wasi"
-          Wardite::Efflorescence::WasiSnapshotPreview1.new
+      else
+        # Keep the caller's import map reusable, including its default proc.
+        import_object = import_object.dup
+        if host
+          bindings = host.call(ModuleInfo.new(sections_, selected))
+          bindings.each_pair { |name, mod| import_object[name] = mod unless import_object.key?(name) }
         end
-        import_object[:wasi_snapshot_preview1] = wasi_env
+        if import_object.key?(:wasi_snapshot_preview1)
+          require "wardite/wasi" unless RUBY_ENGINE == "spinel"
+          explicit = import_object.fetch(:wasi_snapshot_preview1)
+          wasi_env = explicit if explicit.is_a?(Wardite::WasiSnapshotPreview1)
+        elsif enable_wasi && sections_.any? { |section| section.is_a?(ImportSection) &&
+            section.imports.any? { |import| import.module_name == "wasi_snapshot_preview1" } }
+          wasi_env = if RUBY_ENGINE == "spinel"
+            Wardite::WasiSnapshotPreview1.new
+          else
+            require "wardite/efflorescence/wasi"
+            Wardite::Efflorescence::WasiSnapshotPreview1.new
+          end
+          import_object[:wasi_snapshot_preview1] = wasi_env
+        end
       end
 
       return Instance.new(import_object, engine: engine, disabled_optimizations: disabled_optimizations,

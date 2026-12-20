@@ -29,10 +29,18 @@ module Wardite
 
     attr_accessor dirent_cache: Hash[Integer, ::Wardite::Wasi::DirentCache]
 
+    attr_reader overrides: Hash[Symbol, _WasmCallable]
+
     # @rbs argv: Array[String]
     # @rbs mapdir: Hash[String, String]
     # @rbs return: void
     def initialize: (?argv: Array[String], ?mapdir: Hash[String, String]) -> void
+
+    # Call before linking. Existing instances keep their resolved callbacks.
+    # @rbs name: Symbol
+    # @rbs callback: _WasmCallable
+    # @rbs return: void
+    def override: (Symbol name, _WasmCallable callback) -> void
 
     # @rbs file: IO|File|::Wardite::Wasi::PreopenedDir
     # @rbs return: Integer
