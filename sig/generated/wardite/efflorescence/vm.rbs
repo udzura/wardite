@@ -91,6 +91,11 @@ module Wardite
       # @rbs return: Array[Integer]
       def call_table_function: (Integer index, Array[Integer] arguments) -> Array[Integer]
 
+      # @rbs name: String | Symbol
+      # @rbs arguments: Array[Object?]
+      # @rbs return: Task
+      def task: (String | Symbol name, Array[Object?] arguments) -> Task
+
       # Box the result once, at the Ruby boundary.
       # @rbs name: String|Symbol
       # @rbs arguments: Array[Object?]

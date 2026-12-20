@@ -182,6 +182,13 @@ module Wardite
         values
       end
 
+      # @rbs name: String | Symbol
+      # @rbs arguments: Array[Object?]
+      # @rbs return: Task
+      def task(name, arguments)
+        Task.new(self, name, arguments)
+      end
+
       # Box the result once, at the Ruby boundary.
       # @rbs name: String|Symbol
       # @rbs arguments: Array[Object?]
