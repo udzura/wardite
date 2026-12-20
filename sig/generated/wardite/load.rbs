@@ -319,6 +319,7 @@ module Wardite
 
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
+    # @rbs custom_sections: Array[String]
     # @rbs enable_wasi: boolish
     # @rbs engine: Symbol
     # @rbs mir_cse: bool
@@ -331,7 +332,7 @@ module Wardite
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
     # @rbs validate_only: bool
-    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool) -> Instance
+    def self.load_from_buffer: (File | StringIO buf, ?import_object: Hash[Symbol, wasmModuleSrc], ?custom_sections: Array[String], ?enable_wasi: boolish, ?engine: Symbol, ?disabled_optimizations: Array[Symbol], ?enabled_optimizations: Array[Symbol], ?mir_cse: bool, ?mir_profile: bool, ?mir_cache: String?, ?mir_cache_verify: Symbol, ?mir_cache_eager: bool, ?emit_wmir: String?, ?validate_only: bool) -> Instance
 
     # @rbs return: Integer
     def self.preamble: () -> Integer
@@ -340,7 +341,8 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
-    def self.sections: (?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact) -> Array[Section]
+    # @rbs selected: Hash[String, Array[String]]
+    def self.sections: (?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected) -> Array[Section]
 
     # @rbs return: TypeSection
     def self.type_section: () -> TypeSection
@@ -456,8 +458,9 @@ module Wardite
     # @rbs return: ExportSection
     def self.export_section: () -> ExportSection
 
+    # @rbs selected: Hash[String, Array[String]]
     # @rbs return: nil
-    def self.custom_section: () -> nil
+    def self.custom_section: (Hash[String, Array[String]] selected) -> nil
 
     # @rbs source: File|StringIO
     # @rbs section_end: Integer?

@@ -560,6 +560,7 @@ module Wardite
 
     # @rbs buf: File|StringIO
     # @rbs import_object: Hash[Symbol, wasmModuleSrc]
+    # @rbs custom_sections: Array[String]
     # @rbs enable_wasi: boolish
     # @rbs engine: Symbol
     # @rbs mir_cse: bool
@@ -572,7 +573,7 @@ module Wardite
     # @rbs mir_cache_eager: bool
     # @rbs return: Instance
     # @rbs validate_only: bool
-    def self.load_from_buffer(buf, import_object: {}, enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false)
+    def self.load_from_buffer(buf, import_object: {}, custom_sections: [], enable_wasi: true, engine: :efflorescence, disabled_optimizations: EMPTY_OPTIMIZATIONS, enabled_optimizations: EMPTY_OPTIMIZATIONS, mir_cse: false, mir_profile: false, mir_cache: nil, mir_cache_verify: :checksum, mir_cache_eager: false, emit_wmir: nil, validate_only: false)
       start = Time.now.to_f #: Float
       unless mir_cache_verify == :checksum || mir_cache_verify == :sha256
         raise ArgumentError, "MIR cache verification must be checksum or sha256"
@@ -608,7 +609,9 @@ module Wardite
       end
 
       version = preamble
-      sections_ = sections(!cache.nil?, true, artifact)
+      selected = {} #: Hash[String, Array[String]]
+      custom_sections.each { |name| selected[name] = [] }
+      sections_ = sections(!cache.nil?, true, artifact, selected)
       @buf = buf if cache
 
       wasi_env = nil
@@ -658,6 +661,7 @@ module Wardite
         mir_profile: mir_profile, mir_cache: cache, eager_mir: mir_cache_eager, validate_only: validate_only) do |i|
         i.version = version
         i.sections = sections_
+        i.custom_sections = selected
         i.wasi = wasi_env
       end
     ensure
@@ -689,7 +693,8 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
-    def self.sections(defer_code = false, keep_code = false, artifact = nil)
+    # @rbs selected: Hash[String, Array[String]]
+    def self.sections(defer_code = false, keep_code = false, artifact = nil, selected = {})
       sections = [] #: Array[Section]
       context = InitializerContext.new
       previous = 0
@@ -743,7 +748,7 @@ module Wardite
           when Wardite::Const::SectionDataCount
             data_count_section
           when Wardite::SectionCustom
-            custom_section
+            custom_section(selected)
           else
             raise LoadError, "unknown code: #{code}(\"#{code.to_s 16}\")"
           end
@@ -1440,19 +1445,25 @@ module Wardite
       dest
     end
 
+    # @rbs selected: Hash[String, Array[String]]
     # @rbs return: nil
-    def self.custom_section
-      $stderr.puts "warning: unimplemented section: 0x00" if ENV['WARN_UNIMPLEMENTED_SECTION']
+    def self.custom_section(selected)
       source = @buf
       size = fetch_uleb128(source)
-      if source.is_a?(File) && source.stat.file?
+      raise LoadError, "unexpected end" if size.zero?
+      if source.is_a?(StringIO) || source.stat.file?
         section_end = source.pos + size
-        raise LoadError, "length out of bounds" if section_end > source.stat.size
-        raise LoadError, "unexpected end" if size.zero?
-        read_name(source, section_end)
-        source.pos = section_end
+        raise LoadError, "length out of bounds" if section_end > source.size
       else
-        read_name(StringIO.new(assert_read(source, size)))
+        source = StringIO.new(assert_read(source, size))
+        section_end = size
+      end
+      name = read_name(source, section_end)
+      payloads = selected[name]
+      if payloads
+        payloads << assert_read(source, section_end - source.pos).b
+      else
+        source.pos = section_end
       end
       nil
     end
