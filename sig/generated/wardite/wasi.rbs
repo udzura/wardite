@@ -108,7 +108,11 @@ module Wardite
 
     alias fd_sync fd_advise
 
-    alias poll_oneoff fd_advise
+    # @rbs (Store, Array[wasmValue]) -> Integer
+    def sched_yield: (Store, Array[wasmValue]) -> Integer
+
+    # @rbs (Store, Array[wasmValue]) -> Integer
+    def poll_oneoff: (Store, Array[wasmValue]) -> Integer
 
     # @rbs store: Store
     # @rbs args: Array[wasmValue]

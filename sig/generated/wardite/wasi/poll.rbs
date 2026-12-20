@@ -1,0 +1,50 @@
+# Generated from lib/wardite/wasi/poll.rb with RBS::Inline
+
+module Wardite
+  module Wasi
+    # Preview 1 uses 48-byte subscriptions and 32-byte events on wasm32.
+    # Copy subscriptions before writing anything, even for overlapping buffers.
+    class Poll
+      CLOCK: ::Integer
+
+      READ: ::Integer
+
+      WRITE: ::Integer
+
+      class Subscription
+        attr_reader userdata: String
+
+        attr_reader type: Integer
+
+        attr_accessor index: Integer
+
+        attr_accessor deadline: Float
+
+        attr_accessor error: Integer
+
+        # @rbs userdata: String
+        # @rbs type: Integer
+        def initialize: (String userdata, Integer type) -> untyped
+      end
+
+      # @rbs memory: Wardite::Memory
+      # @rbs files: Hash[Integer, IO | File | PreopenedDir]
+      def initialize: (Wardite::Memory memory, Hash[Integer, IO | File | PreopenedDir] files) -> untyped
+
+      # @rbs input: Integer
+      # @rbs output: Integer
+      # @rbs count: Integer
+      # @rbs result: Integer
+      # @rbs return: Integer
+      def wait: (Integer input, Integer output, Integer count, Integer result) -> Integer
+
+      private
+
+      # @rbs output: Integer
+      # @rbs readers: Array[IO]
+      # @rbs writers: Array[IO]
+      # @rbs return: Integer
+      def emit: (Integer output, Array[IO] readers, Array[IO] writers) -> Integer
+    end
+  end
+end

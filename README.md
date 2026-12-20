@@ -163,6 +163,12 @@ instance Store and can re-enter the VM. On CRuby, Efflorescence runs built-in
 WASI `fd_write` and `proc_exit` with unboxed i32 arguments. Spinel supports
 regular host callbacks.
 
+Preview 1 `sched_yield` yields to the host thread scheduler. `poll_oneoff`
+waits for realtime or monotonic timers and readable or writable descriptors.
+It returns all ready subscriptions with their original userdata. For readable
+streams it reports a conservative byte count. CPU clocks return an ENOTSUP
+event. The built-in poll blocks the calling thread until an event is ready.
+
 For cooperative scheduling, `runtime.task(name, arguments)` starts a
 `call_unboxed` invocation on its first `resume`. An import can use
 `Fiber.yield(request)` to return control to the scheduler. Pass the reply

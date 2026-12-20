@@ -24,6 +24,7 @@ module Wardite
           switch (error) {
             case EACCES: return 2;
             case EBADF: return 8;
+            case EINTR: return 27;
             case EINVAL: return 28;
             case ELOOP: return 32;
             case ENAMETOOLONG: return 37;

@@ -1,0 +1,6 @@
+class IO
+  # Explicit four-argument form for Steep (the core overload has trailing
+  # arguments after two optional parameters).
+  def self.select: (Array[IO], Array[IO]?, nil, Float | Integer) -> [Array[IO], Array[IO], Array[IO]]?
+                 | ...
+end
