@@ -19,10 +19,17 @@ class WarditeSpinelM3Test < Test::Unit::TestCase
         (table
       WAT
       File.binwrite(file, compile_efflorescence_wat(wat))
+      block = File.join(dir, "block.wasm")
+      File.binwrite(block, compile_efflorescence_wat(<<~WAT))
+        (module (import "env" "memory" (memory 1))
+          (import "env" "table" (table 6 funcref))
+          (func (export "f") (param i32 i32) (result i32)
+            i32.const 0 i32.load8_u local.get 1 i32.add))
+      WAT
       output, status = Open3.capture2e(ENV.fetch("SPINEL", "spinel"), "--strict-require", "-O2",
         "-I#{root}/lib", File.join(root, "test/spinel/efflorescence_m3.rb"), "-o", worker)
       assert status.success?, output
-      output, status = Open3.capture2e(worker, file)
+      output, status = Open3.capture2e(worker, file, block)
       assert status.success?, output
       assert_equal "M3 host and indirect calls passed\n", output
     end

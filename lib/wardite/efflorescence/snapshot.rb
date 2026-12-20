@@ -88,7 +88,7 @@ module Wardite
             return trace("skipped (data segment dropped)")
           end
         end
-        return trace("skipped (table state changed)") if instance.runtime.table_state_changed || !instance.import_section.table_imports.empty?
+        return trace("skipped (table state changed)") if instance.runtime.table_state_changed || store.tables.any?(&:patched) || !instance.import_section.table_imports.empty?
         return trace("skipped (multiple memories)") if store.memories.size > 1
         writer = MIRCache::Writer.new
         writer.integers(@fd_count)

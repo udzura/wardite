@@ -181,6 +181,14 @@ module Wardite
       key
     end
 
+    # @rbs name: String
+    # @rbs return: FunctionReference
+    def function_reference(name)
+      desc = export_section.exports.fetch(name, nil)
+      raise LinkError, "expected function export #{name}" unless desc && desc.kind == 0
+      FunctionReference.new(self, desc.index)
+    end
+
     # @rbs return: HashModule
     def as_import_module
       host = HashModule.new({})
@@ -661,6 +669,21 @@ module Wardite
       offset >= 0 && length >= 0 && offset <= size && length <= size - offset
     end
 
+    # Load generated code without granting automatic WASI or letting its
+    # initialization modify the caller's memory or table before installation.
+    # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs table: Table?
+    # @rbs return: Instance
+    def load_wasm(offset, length, table: nil)
+      bytes = read_bytes(offset, length)
+      env = HashModule.new({})
+      env.memories[:memory] = self
+      env.tables[:table] = table if table
+      BinaryLoader.load_from_buffer(StringIO.new(bytes), import_object: {env: env},
+        enable_wasi: false, allow_initializers: false)
+    end
+
     # @rbs offset: Integer
     # @rbs length: Integer
     # @rbs return: String
@@ -821,6 +844,8 @@ module Wardite
     
     attr_accessor :refs #: Array[tableValue]
 
+    attr_reader :patched #: bool
+
     # @rbs type: Symbol
     # @rbs init: Integer
     # @rbs max: Integer|nil
@@ -831,6 +856,32 @@ module Wardite
       @max = max
 
       @refs = []
+      @patched = false
+    end
+
+    # @rbs index: Integer
+    # @rbs return: FunctionSlot
+    def function_slot(index)
+      check_range(index, 1)
+      original = @refs[index]
+      raise LinkError, "expected populated function slot" unless original.is_a?(FunctionReference)
+      FunctionSlot.new(self, index, original)
+    end
+
+    # @rbs index: Integer
+    # @rbs expected: FunctionReference
+    # @rbs replacement: FunctionReference
+    # @rbs return: void
+    def replace_function(index, expected, replacement)
+      check_range(index, 1)
+      raise LinkError, "stale function slot" unless @refs[index].equal?(expected)
+      key = replacement.instance.function_type_key(replacement.index)
+      unless key == expected.instance.function_type_key(expected.index) &&
+          Efflorescence::FunctionEntry.assignable?("ref:#{key}".to_sym, @type)
+        raise LinkError, "function slot type mismatch"
+      end
+      set(index, replacement)
+      @patched = true
     end
 
     # @rbs index: Integer
@@ -862,6 +913,35 @@ module Wardite
         raise GenericError, "table index out of bounds"
       end
       @refs[idx] = elem
+    end
+  end
+
+  # A handle owns one existing stub across successive installations.
+  class FunctionSlot
+    # @rbs table: Table
+    # @rbs index: Integer
+    # @rbs original: FunctionReference
+    def initialize(table, index, original)
+      @table = table
+      @index = index
+      @original = original
+      @current = original
+    end
+
+    # @rbs instance: Instance
+    # @rbs name: String
+    # @rbs return: void
+    def replace(instance, name)
+      replacement = instance.function_reference(name)
+      @table.replace_function(@index, @current, replacement)
+      @current = replacement
+    end
+
+    # @rbs return: void
+    def restore
+      return if @current.equal?(@original)
+      @table.replace_function(@index, @current, @original)
+      @current = @original
     end
   end
 

@@ -213,6 +213,26 @@ value is the guest result. Call `task.discard` on every parked task that
 will never resume, including on shutdown. This unwinds host and VM cleanup
 once. Drive all tasks of an instance on the same thread.
 
+To install generated Wasm, keep one handle per populated function slot.
+The following code can run inside a host callback with a guest `store`:
+
+```ruby
+memory = store.memories.fetch(0)
+table = store.tables.fetch(0)
+slot = table.function_slot(index)
+block = memory.load_wasm(offset, length, table: table)
+slot.replace(block, "f")
+# Reuse slot.replace for recompilations.
+slot.restore
+```
+
+`load_wasm` copies a checked range and supplies only `env.memory` and the
+optional `env.table`. It rejects start functions and active segments to
+prevent writes during installation. The exported function must match the
+original stub's type. The slot retains the installed instance until the
+next replacement or restore. A stale handle cannot overwrite another
+writer's function. Installing code prevents startup snapshot capture.
+
 [M4](docs/efflorescence-m4.md) adds i64 and integer conversions, including
 mixed signatures, memory, globals and exception payloads. For an i64 result,
 `runtime.call` returns a `Wardite::I64` and `runtime.call_unboxed` returns a
