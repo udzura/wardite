@@ -83,6 +83,30 @@ module Wardite
       # @rbs return: Integer
       def load8_u: (Integer address, Integer offset) -> Integer
 
+      # Full-width operations know the buffer type and size at translation
+      # time. Reacquire the buffer on each access because memory can grow.
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs return: Integer
+      def load32: (Integer address, Integer offset) -> Integer
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store32: (Integer address, Integer offset, Integer value) -> void
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs return: Integer
+      def load64: (Integer address, Integer offset) -> Integer
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store64: (Integer address, Integer offset, Integer value) -> void
+
       # Keep the mutex exception handler off the ordinary load/store path.
       # @rbs address: Integer
       # @rbs offset: Integer

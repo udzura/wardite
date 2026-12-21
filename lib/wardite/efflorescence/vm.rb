@@ -997,16 +997,16 @@ module Wardite
           case opcode
           when Opcode::F32_LOAD
             offset = instructions.fetch(pc + 3)
-            registers[a] = @store_access.load(registers[b], offset, 4, false)
+            registers[a] = @store_access.load32(registers[b], offset)
           when Opcode::F64_LOAD
             offset = instructions.fetch(pc + 3)
-            registers[a] = @store_access.load_i64(registers[b], offset, 8, false)
+            registers[a] = @store_access.load64(registers[b], offset)
           when Opcode::F32_STORE
             offset = instructions.fetch(pc + 3)
-            @store_access.store(registers[b], offset, 4, registers[a])
+            @store_access.store32(registers[b], offset, registers[a])
           when Opcode::F64_STORE
             offset = instructions.fetch(pc + 3)
-            @store_access.store(registers[b], offset, 8, registers[a])
+            @store_access.store64(registers[b], offset, registers[a])
           else
             raise Wardite::EvalError, "Efflorescence: invalid MIR opcode #{opcode}"
           end
@@ -1460,7 +1460,7 @@ module Wardite
           when 54 # Opcode::I32_LOAD
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            registers[a] = @store_access.load(registers[b], c, 4, false)
+            registers[a] = @store_access.load32(registers[b], c)
           when 55 # Opcode::I32_LOAD8_S
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
@@ -1480,7 +1480,7 @@ module Wardite
           when 59 # Opcode::I32_STORE
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            @store_access.store(registers[b], c, 4, registers[a])
+            @store_access.store32(registers[b], c, registers[a])
           when 60 # Opcode::I32_STORE8
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
@@ -1654,7 +1654,7 @@ module Wardite
           when 104 # Opcode::I64_LOAD
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            registers[a] = @store_access.load_i64(registers[b], c, 8, false)
+            registers[a] = @store_access.load64(registers[b], c)
           when 105 # Opcode::I64_LOAD8_S
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
@@ -1682,7 +1682,7 @@ module Wardite
           when 111 # Opcode::I64_STORE
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            @store_access.store(registers[b], c, 8, registers[a])
+            @store_access.store64(registers[b], c, registers[a])
           when 112 # Opcode::I64_STORE8
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
@@ -1694,7 +1694,7 @@ module Wardite
           when 114 # Opcode::I64_STORE32
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            @store_access.store(registers[b], c, 4, registers[a])
+            @store_access.store32(registers[b], c, registers[a])
           when 115 # Opcode::I64_GLOBAL_GET
             b = instructions.fetch(pc + 2)
             registers[a] = global_bits[slots ? slots.fetch(b) : b]

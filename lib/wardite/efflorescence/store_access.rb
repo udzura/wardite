@@ -148,6 +148,76 @@ module Wardite
         memory.read_u8(address + offset)
       end
 
+      # Full-width operations know the buffer type and size at translation
+      # time. Reacquire the buffer on each access because memory can grow.
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs return: Integer
+      def load32(address, offset)
+        return load_shared(address, offset, 4, false) if @shared_state
+        start = address + offset
+        if RUBY_ENGINE == "spinel"
+          source = memory.buffer
+          StoreAccess.check_range(start, 4, source.size)
+          return Integer(source.get_value(:u32, start))
+        end
+        data = memory.data
+        StoreAccess.check_range(start, 4, data.bytesize)
+        Integer(data.unpack1("V", offset: start))
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store32(address, offset, value)
+        return store_shared(address, offset, 4, value) if @shared_state
+        start = address + offset
+        if RUBY_ENGINE == "spinel"
+          target = memory.buffer
+          StoreAccess.check_range(start, 4, target.size)
+          target.set_value(:u32, start, value & 0xffffffff)
+          return
+        end
+        data = memory.data
+        StoreAccess.check_range(start, 4, data.bytesize)
+        data[start, 4] = [value].pack("V")
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs return: Integer
+      def load64(address, offset)
+        return load_i64_shared(address, offset, 8, false) if @shared_state
+        start = address + offset
+        if RUBY_ENGINE == "spinel"
+          source = memory.buffer
+          StoreAccess.check_range(start, 8, source.size)
+          return Integer(source.get_value(:s64, start))
+        end
+        data = memory.data
+        StoreAccess.check_range(start, 8, data.bytesize)
+        Integer(data.unpack1("q<", offset: start))
+      end
+
+      # @rbs address: Integer
+      # @rbs offset: Integer
+      # @rbs value: Integer
+      # @rbs return: void
+      def store64(address, offset, value)
+        return store_shared(address, offset, 8, value) if @shared_state
+        start = address + offset
+        if RUBY_ENGINE == "spinel"
+          target = memory.buffer
+          StoreAccess.check_range(start, 8, target.size)
+          target.set_value(:s64, start, value)
+          return
+        end
+        data = memory.data
+        StoreAccess.check_range(start, 8, data.bytesize)
+        data[start, 8] = [value].pack("q<")
+      end
+
       # Keep the mutex exception handler off the ordinary load/store path.
       # @rbs address: Integer
       # @rbs offset: Integer
