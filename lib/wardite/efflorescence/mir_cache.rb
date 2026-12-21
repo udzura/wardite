@@ -14,7 +14,7 @@ module Wardite
     class MIRCache
       MAGIC = "WARDMIR\0".b
       FORMAT_VERSION = 3
-      CODE_VERSION = 25
+      CODE_VERSION = 26
       DIGEST_SIZE = 32
       LENGTH_SIZE = 8
       INTEGRITY_SIZE = LENGTH_SIZE + 2 * DIGEST_SIZE
@@ -251,7 +251,7 @@ module Wardite
           case opcode
           when BR_TABLE then :jump_table
           when BR then :branch
-          when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ then :conditional
+          when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ, BR_IF_I32_EQ, BR_IF_I32_NE, BR_IF_I64_NE then :conditional
           when CALL then :call
           when CALL_HOST, CALL_INDIRECT then :dynamic_call
           when TABLE_SET..ELEM_DROP then :table

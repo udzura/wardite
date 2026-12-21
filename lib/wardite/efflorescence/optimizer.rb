@@ -711,7 +711,7 @@ module Wardite
           pc = 0
           while pc + 1 < instructions.size
             candidate = instructions.fetch(pc)
-            break if instructions.fetch(pc + 1)[0] == Opcode::BR_IF && fused_branch(candidate[0]) >= 0
+            break if fused_branch(candidate[0], instructions.fetch(pc + 1)[0]) >= 0
             pc += 1
           end
           return if pc + 1 >= instructions.size
@@ -723,11 +723,11 @@ module Wardite
             rewrite.mark(pc)
             instruction = function.instructions[pc]
             following = function.instructions[pc + 1]
-            if following && following[0] == Opcode::BR_IF && fused_branch(instruction[0]) >= 0 &&
+            if following && fused_branch(instruction[0], following[0]) >= 0 &&
                 following[1] == instruction[1] && analysis.single_use?(instruction[1]) &&
                 instruction[1] >= function.parameter_count + function.local_count && analysis.leaders[pc + 1] == 0
               rewrite.mark(pc + 1)
-              words = [fused_branch(instruction[0]), instruction[2], following[2]]
+              words = [fused_branch(instruction[0], following[0]), instruction[2], following[2]]
               words << instruction[3] unless instruction[0] == Opcode::I32_EQZ
               rewrite.emit(Instruction.new(words))
               pc += 2
@@ -742,11 +742,17 @@ module Wardite
         private
 
         # @rbs opcode: Integer
+        # @rbs branch: Integer
         # @rbs return: Integer
-        def fused_branch(opcode)
+        def fused_branch(opcode, branch)
+          inverse = branch == Opcode::BR_IF_ZERO
+          return -1 unless inverse || branch == Opcode::BR_IF
           case opcode
-          when Opcode::I32_EQZ then Opcode::BR_IF_ZERO
-          when Opcode::I64_EQ then Opcode::BR_IF_I64_EQ
+          when Opcode::I32_EQZ then inverse ? Opcode::BR_IF : Opcode::BR_IF_ZERO
+          when Opcode::I32_EQ then inverse ? Opcode::BR_IF_I32_NE : Opcode::BR_IF_I32_EQ
+          when Opcode::I32_NE then inverse ? Opcode::BR_IF_I32_EQ : Opcode::BR_IF_I32_NE
+          when Opcode::I64_EQ then inverse ? Opcode::BR_IF_I64_NE : Opcode::BR_IF_I64_EQ
+          when Opcode::I64_NE then inverse ? Opcode::BR_IF_I64_EQ : Opcode::BR_IF_I64_NE
           else -1
           end
         end
@@ -888,10 +894,9 @@ module Wardite
         end
         Passes::ImmediateSpecialization.new.run(function) if scoped && @configuration.enabled?(:immediate)
         Passes::LocalCSE.new.run(function) if @configuration.enabled?(:cse)
-        return unless scoped
-
+        # Large dispatch loops also benefit from adjacent compare/branch pairs.
         Passes::BranchFusion.new.run(function) if @configuration.enabled?(:branch)
-        Passes::Superinstructions.new.run(function) if @configuration.enabled?(:superinstruction)
+        Passes::Superinstructions.new.run(function) if scoped && @configuration.enabled?(:superinstruction)
       end
     end
 

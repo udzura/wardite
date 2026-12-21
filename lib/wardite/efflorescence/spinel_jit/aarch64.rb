@@ -166,11 +166,14 @@ module Wardite
             branch(0x14000000, BAILOUT)
             return true
           end
-          if op == Opcode::BR_IF_I64_EQ
+          if op == Opcode::BR_IF_I64_EQ || op == Opcode::BR_IF_I64_NE ||
+              op == Opcode::BR_IF_I32_EQ || op == Opcode::BR_IF_I32_NE
             return false unless b.between?(0, length - 1) && b % Lowerer::WIDTH == 0
             return false unless a.between?(0, @types.size - 1) && c.between?(0, @types.size - 1)
-            @words << (0xeb00001f | (read_slot(a, LEFT) << 5) | (read_slot(c, RIGHT) << 16))
-            branch(0x54000000, b) # b.eq
+            wide = op == Opcode::BR_IF_I64_EQ || op == Opcode::BR_IF_I64_NE
+            equal = op == Opcode::BR_IF_I64_EQ || op == Opcode::BR_IF_I32_EQ
+            @words << ((wide ? 0xeb00001f : 0x6b00001f) | (read_slot(a, LEFT) << 5) | (read_slot(c, RIGHT) << 16))
+            branch(equal ? 0x54000000 : 0x54000001, b) # b.eq / b.ne
             return true
           end
           if op == Opcode::BR || op == Opcode::BR_IF || op == Opcode::BR_IF_ZERO

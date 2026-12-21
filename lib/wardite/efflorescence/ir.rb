@@ -238,6 +238,9 @@ module Wardite
       DATA_DROP = 219
       ATOMIC = 220
       BR_TABLE = 221
+      BR_IF_I32_EQ = 222
+      BR_IF_I32_NE = 223
+      BR_IF_I64_NE = 224
       # The remaining three instructions retain their ordinary four-word slots.
       SEQUENCE_HEADS = [I32_ADD, I32_ADD_IMM, I32_ADD_IMM, I32_LOAD8_U, I32_ADD_IMM, I32_ADD_IMM].freeze #: Array[Integer]
 
@@ -271,7 +274,7 @@ module Wardite
                  F32_LOAD F64_LOAD F32_STORE F64_STORE
                  F32_GLOBAL_GET F64_GLOBAL_GET F32_GLOBAL_SET F64_GLOBAL_SET
                  BR_IF_I64_EQ I32_EXTRACT_I64
-                 I32_TABLE_STORE8 I64_BYTE_LOOKUP I32_BYTE_MUL_ADD I32_BYTE_ADD_STORE I32_DIV_U_STORE8 I64_BYTE_LOOKUP_BR_EQ RESULT_SET RESULT_GET REF_IS_NULL TABLE_GET TABLE_SET TABLE_SIZE TABLE_GROW TABLE_FILL TABLE_COPY TABLE_INIT ELEM_DROP REF_AS_NON_NULL INDEXED_LOAD INDEXED_STORE EXN_GLOBAL_GET EXN_GLOBAL_SET DATA_DROP ATOMIC BR_TABLE].freeze
+                 I32_TABLE_STORE8 I64_BYTE_LOOKUP I32_BYTE_MUL_ADD I32_BYTE_ADD_STORE I32_DIV_U_STORE8 I64_BYTE_LOOKUP_BR_EQ RESULT_SET RESULT_GET REF_IS_NULL TABLE_GET TABLE_SET TABLE_SIZE TABLE_GROW TABLE_FILL TABLE_COPY TABLE_INIT ELEM_DROP REF_AS_NON_NULL INDEXED_LOAD INDEXED_STORE EXN_GLOBAL_GET EXN_GLOBAL_SET DATA_DROP ATOMIC BR_TABLE BR_IF_I32_EQ BR_IF_I32_NE BR_IF_I64_NE].freeze
 
       # Each signature lists the destination type followed by the source types.
       I64_ALU_TYPES = {
@@ -439,7 +442,7 @@ module Wardite
                I32_EQ, I32_NE, I32_LTS, I32_LTU, I32_GTS, I32_GTU, I32_LES, I32_LEU, I32_GES, I32_GEU,
                I32_DIV_S, I32_DIV_U, I32_REM_S, I32_REM_U, I32_AND, I32_OR, I32_SHR_S, I32_ROTL, I32_ROTR
             [2, 3]
-          when BR_IF_I64_EQ
+          when BR_IF_I64_EQ, BR_IF_I32_EQ, BR_IF_I32_NE, BR_IF_I64_NE
             [1, 3]
           when BR_IF, BR_IF_ZERO, BR_TABLE
             [1]
@@ -556,7 +559,7 @@ module Wardite
       # @rbs return: bool
       def self.side_effect?(opcode)
         dynamic_call?(opcode) || may_throw?(opcode) || may_trap?(opcode) || reads_store?(opcode) || writes_store?(opcode) ||
-          [BR, BR_TABLE, BR_IF, BR_IF_ZERO, BR_IF_I64_EQ, RETURN, EH_ENTER, EH_TRIM, PROFILE].include?(opcode)
+          [BR, BR_TABLE, BR_IF, BR_IF_ZERO, BR_IF_I64_EQ, BR_IF_I32_EQ, BR_IF_I32_NE, BR_IF_I64_NE, RETURN, EH_ENTER, EH_TRIM, PROFILE].include?(opcode)
       end
 
       # @rbs opcode: Integer
@@ -602,7 +605,7 @@ module Wardite
       def self.target_position(instruction)
         case instruction[0]
         when BR then 1
-        when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ then 2
+        when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ, BR_IF_I32_EQ, BR_IF_I32_NE, BR_IF_I64_NE then 2
         else -1
         end
       end

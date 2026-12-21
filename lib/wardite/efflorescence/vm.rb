@@ -1041,6 +1041,21 @@ module Wardite
               pc = Integer(instructions.fetch(pc + 2))
               next
             end
+          when 222 # Opcode::BR_IF_I32_EQ
+            if registers[a] == registers[instructions.fetch(pc + 3)]
+              pc = Integer(instructions.fetch(pc + 2))
+              next
+            end
+          when 223 # Opcode::BR_IF_I32_NE
+            if registers[a] != registers[instructions.fetch(pc + 3)]
+              pc = Integer(instructions.fetch(pc + 2))
+              next
+            end
+          when 224 # Opcode::BR_IF_I64_NE
+            if registers[a] != registers[instructions.fetch(pc + 3)]
+              pc = Integer(instructions.fetch(pc + 2))
+              next
+            end
           when 196 # Opcode::I32_EXTRACT_I64
             c = instructions.fetch(pc + 3)
             registers[a] = (registers.fetch(instructions.fetch(pc + 2)) >> (c & 63)) & (c >> 6)

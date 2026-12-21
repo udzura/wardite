@@ -434,7 +434,9 @@ module Wardite
         elsif opcode == Opcode::BR_TABLE
           raise TranslationError, "missing branch table default" if instruction.size < 3
           check_register(function, instruction[1], :i32)
-        elsif opcode == Opcode::BR_IF_I64_EQ
+        elsif opcode == Opcode::BR_IF_I32_EQ || opcode == Opcode::BR_IF_I32_NE
+          check_reads_of_type(function, instruction, :i32, read_count)
+        elsif opcode == Opcode::BR_IF_I64_EQ || opcode == Opcode::BR_IF_I64_NE
           check_reads_of_type(function, instruction, :i64, read_count)
         elsif types
           check_register(function, destination, types.fetch(0))
