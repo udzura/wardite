@@ -9,6 +9,33 @@ class EfflorescenceM2IntegrationTest < Test::Unit::TestCase
   include EfflorescenceM2Cases
   E = Wardite::Efflorescence
 
+  test "full-width stores validate the complete range and loads see growth" do
+    [32, 64].each do |width|
+      instance = load_efflorescence(<<~WAT)
+        (module (memory 1 2)
+          (func (export "write") (param i32 i#{width})
+            local.get 0 local.get 1 i#{width}.store offset=1 align=1)
+          (func (export "read") (param i32) (result i#{width})
+            local.get 0 i#{width}.load offset=1 align=1)
+          (func (export "grow") i32.const 1 memory.grow drop))
+      WAT
+      vm = instance.runtime
+      last = 65535 - width / 8
+      [0, last].each do |address|
+        vm.call_unboxed("write", [address, -1])
+        assert_equal(width == 64 ? -1 : 0xffffffff, vm.call_unboxed("read", [address]))
+      end
+      [last + 1, 0xffffffff].each do |address|
+        assert_raise(Wardite::EvalError) { vm.call_unboxed("write", [address, 0]) }
+        assert_raise(Wardite::EvalError) { vm.call_unboxed("read", [address]) }
+      end
+      assert_equal(width == 64 ? -1 : 0xffffffff, vm.call_unboxed("read", [last]))
+      vm.call_unboxed("grow", [])
+      vm.call_unboxed("write", [65536, 42])
+      assert_equal 42, vm.call_unboxed("read", [65536])
+    end
+  end
+
   test "indexed memory operations retain their target across MIR cache loads" do
     bytes = compile_efflorescence_wat(<<~'WAT')
       (module
