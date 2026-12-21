@@ -97,11 +97,12 @@ module Wardite
         when :i64_add, :i64_sub, :i64_mul
           right, left = stack.pop, stack.pop
           raise InvalidInitializer, "expected i64 operands" unless left.is_a?(I64) && right.is_a?(I64)
-          a, b = left.value_s, right.value_s
+          lhs = Integer(left.value_s)
+          rhs = Integer(right.value_s)
           bits = case op[1]
-          when :i64_add then Efflorescence::I64Arithmetic.add_i64(a, b)
-          when :i64_sub then Efflorescence::I64Arithmetic.subtract_i64(a, b)
-          else Efflorescence::I64Arithmetic.multiply_i64(a, b)
+          when :i64_add then Efflorescence::I64Arithmetic.add_i64(lhs, rhs)
+          when :i64_sub then Efflorescence::I64Arithmetic.subtract_i64(lhs, rhs)
+          else Efflorescence::I64Arithmetic.multiply_i64(lhs, rhs)
           end
           stack << I64(bits)
         end

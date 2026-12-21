@@ -70,7 +70,10 @@ class WarditeSpinelTest < Test::Unit::TestCase
       assert_match(/sp_PtrArray \* iv_memory_accesses;/, code)
       memory_access = code[/^static [^\n]+sp_(?:Wardite__Efflorescence__)?VM_memory_access\([^;\n]*\) \{.*?(?=^static |\z)/m]
       assert_not_nil memory_access
-      assert_match(/sp_PtrArray_get\(/, memory_access)
+      # The checked _m variant guards a nil receiver and delegates to
+      # the same typed pointer-array read in Spinel's sp_array.h.
+      assert_match(/sp_PtrArray_get(?:_m)?\(/, memory_access)
+      assert_not_match(/sp_PolyArray_/, memory_access)
       memory_ops = [opcodes::INDEXED_LOAD, opcodes::INDEXED_STORE, opcodes::MEMORY_SIZE, opcodes::MEMORY_GROW,
                     opcodes::MEMORY_INIT, opcodes::MEMORY_COPY, opcodes::MEMORY_FILL]
       memory_ops.each do |opcode|

@@ -40,7 +40,7 @@ module Wardite
               next if binary && !constants[insn[3]]
               left = function.initial_value(insn[2])
               right = binary ? function.initial_value(insn[3]) : (insn.size > 3 ? insn[3] : 0)
-              result = calculate(op, left, right)
+              result = calculate(Integer(op), left, Integer(right))
               slot = function.allocate_constant(result, type: function.register_types.fetch(dest))
               constants << true
               analysis.reads << 1

@@ -127,7 +127,7 @@ module Wardite
         return 0 if value == 0
 
         negative = signed && value < 0
-        magnitude = negative ? I64Arithmetic.subtract_i64(0, value) : value
+        magnitude = negative ? I64Arithmetic.subtract_i64(0, Integer(value)) : value
         high = I64Arithmetic.high(magnitude)
         exponent = high == 0 ? 31 - I64Arithmetic.clz32(magnitude) : 63 - I64Arithmetic.clz32(high)
         fraction_width = target == :f32 ? 23 : 52
@@ -177,7 +177,7 @@ module Wardite
           magnitude = shift < 0 ? significand >> -shift : I64Arithmetic.shift_left(significand, shift)
           sign_bit = width == 32 ? F32_SIGN : I64Arithmetic::MIN
           if !signed || exponent < width - 1 || (negative && magnitude == sign_bit)
-            result = negative ? I64Arithmetic.subtract_i64(0, magnitude) : magnitude
+            result = negative ? I64Arithmetic.subtract_i64(0, Integer(magnitude)) : magnitude
             return width == 32 ? I64Arithmetic.low(result) : result
           end
         end

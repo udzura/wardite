@@ -794,7 +794,9 @@ module Wardite
           invoke_host_with_globals(host_index, registers, metrics, site.arguments)
         end
         if destination >= 0 && result
-          registers[destination] = result
+          # A host may return a boxed integer. Normalize it at the boundary
+          # so that Spinel retains integer arrays for every frame.
+          registers[destination] = Integer(result)
           if !frame.exception_registers.empty? && FunctionEntry.exception_ref?(frame.function.register_types.fetch(destination))
             frame.exception_registers[destination] = @returned_exception
           end
@@ -906,7 +908,7 @@ module Wardite
         end
         write_globals if @has_globals
         values = ref.instance.runtime.call_table_function(ref.index, arguments)
-        frame.registers[destination] = transfer_value(target, site.result_types.fetch(0), values.fetch(0)) if destination >= 0
+        frame.registers[destination] = Integer(transfer_value(target, site.result_types.fetch(0), values.fetch(0))) if destination >= 0
         (values.size - 1).times { |i| @extra_results[i] = Integer(values.fetch(i + 1)) }
       rescue Wardite::UncaughtWasmException => error
         raise Wardite::LinkedWasmException, error.exception_value
@@ -981,10 +983,9 @@ module Wardite
       # @rbs instructions: Array[Integer]
       # @rbs pc: Integer
       # @rbs a: Integer
-      # @rbs frame: Wardite::Efflorescence::Frame
+      # @rbs registers: Array[Integer]
       # @rbs return: void
-      def execute_float(opcode, instructions, pc, a, frame)
-        registers = frame.registers
+      def execute_float(opcode, instructions, pc, a, registers)
         b = instructions.fetch(pc + 2)
         if opcode >= Opcode::F32_EQ && opcode <= Opcode::F64_COPYSIGN
           types = Opcode::FLOAT_ALU_TYPES.fetch(opcode)
@@ -1031,14 +1032,16 @@ module Wardite
       def execute_flat(frame, pools, active_frames, metrics)
         frames = active_frames
         registers = frame.registers
-        # Read the typed array directly so Spinel keeps writes on the original storage.
+        global_bits = @global_bits
         slots = @global_slots
         instructions = frame.instructions
         pc = Integer(frame.pc)
         # Avoid Kernel#loop's StopIteration handler in the native hot loop.
         while true
           opcode = instructions.fetch(pc)
-          a = instructions.fetch(pc + 1)
+          # Spinel can infer a nullable index even from fetch. Keep register
+          # destinations as integers to avoid boxing each array write.
+          a = Integer(instructions.fetch(pc + 1))
           # PCs still advance by four words, but short instructions do not
           # read their unused b/c padding. Control transfers skip the increment.
           # Integer literal labels let Spinel emit a C switch. Keep the
@@ -1077,26 +1080,26 @@ module Wardite
             address = (registers[instructions.fetch(pc + 2)] + registers[instructions.fetch(pc + 3)]) & 0xffffffff
             registers[a] = address
             byte = @store_access.load8_u(address, instructions.fetch(pc + 7))
-            registers[instructions.fetch(pc + 5)] = byte
+            registers[Integer(instructions.fetch(pc + 5))] = byte
             @store_access.store(registers[instructions.fetch(pc + 10)], instructions.fetch(pc + 11), 1, byte)
-            registers[instructions.fetch(pc + 13)] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
+            registers[Integer(instructions.fetch(pc + 13))] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
             pc += 3 * Lowerer::WIDTH
           when 198 # Opcode::I64_BYTE_LOOKUP
             address = (registers[instructions.fetch(pc + 2)] + instructions.fetch(pc + 3)) & 0xffffffff
             registers[a] = address
             byte = @store_access.load8_u(address, 0)
-            registers[instructions.fetch(pc + 5)] = byte
+            registers[Integer(instructions.fetch(pc + 5))] = byte
             table_address = (registers[instructions.fetch(pc + 10)] + byte) & 0xffffffff
-            registers[instructions.fetch(pc + 9)] = table_address
-            registers[instructions.fetch(pc + 13)] = @store_access.load8_u(table_address, 0)
+            registers[Integer(instructions.fetch(pc + 9))] = table_address
+            registers[Integer(instructions.fetch(pc + 13))] = @store_access.load8_u(table_address, 0)
             pc += 3 * Lowerer::WIDTH
           when 202 # Opcode::I64_BYTE_LOOKUP_BR_EQ
             address = (registers[instructions.fetch(pc + 2)] + instructions.fetch(pc + 3)) & 0xffffffff
             table_base = registers.fetch(instructions.fetch(pc + 10))
             pair = @store_access.byte_lookup(address, table_base)
-            registers[instructions.fetch(pc + 5)] = pair >> 8
+            registers[Integer(instructions.fetch(pc + 5))] = pair >> 8
             decoded = pair & 255
-            registers[instructions.fetch(pc + 13)] = decoded
+            registers[Integer(instructions.fetch(pc + 13))] = decoded
             if decoded == registers[instructions.fetch(pc + 19)]
               pc = Integer(instructions.fetch(pc + 18))
               next
@@ -1106,19 +1109,19 @@ module Wardite
             address = (registers[instructions.fetch(pc + 2)] + instructions.fetch(pc + 3)) & 0xffffffff
             registers[a] = address
             byte = @store_access.load8_u(address, 0)
-            registers[instructions.fetch(pc + 5)] = byte
+            registers[Integer(instructions.fetch(pc + 5))] = byte
             # An unsigned byte times an unsigned i32 fits in Spinel's signed word.
             product = (byte * instructions.fetch(pc + 11)) & 0xffffffff
-            registers[instructions.fetch(pc + 9)] = product
-            registers[instructions.fetch(pc + 13)] = (registers[instructions.fetch(pc + 14)] + product) & 0xffffffff
+            registers[Integer(instructions.fetch(pc + 9))] = product
+            registers[Integer(instructions.fetch(pc + 13))] = (registers[instructions.fetch(pc + 14)] + product) & 0xffffffff
             pc += 3 * Lowerer::WIDTH
           when 200 # Opcode::I32_BYTE_ADD_STORE
             byte = @store_access.load8_u(registers[instructions.fetch(pc + 2)], 0)
             registers[a] = byte
             sum = (byte + registers[instructions.fetch(pc + 7)]) & 0xffffffff
-            registers[instructions.fetch(pc + 5)] = sum
+            registers[Integer(instructions.fetch(pc + 5))] = sum
             @store_access.store(registers[instructions.fetch(pc + 10)], 0, 1, sum)
-            registers[instructions.fetch(pc + 13)] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
+            registers[Integer(instructions.fetch(pc + 13))] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
             pc += 3 * Lowerer::WIDTH
           when 201 # Opcode::I32_DIV_U_STORE8
             sum = (registers[instructions.fetch(pc + 2)] + instructions.fetch(pc + 3)) & 0xffffffff
@@ -1126,9 +1129,9 @@ module Wardite
             divisor = registers.fetch(instructions.fetch(pc + 7))
             raise Wardite::EvalError, "integer divide by zero" if divisor == 0
             quotient = sum / divisor
-            registers[instructions.fetch(pc + 5)] = quotient
+            registers[Integer(instructions.fetch(pc + 5))] = quotient
             @store_access.store(registers[instructions.fetch(pc + 10)], instructions.fetch(pc + 11), 1, quotient)
-            registers[instructions.fetch(pc + 13)] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
+            registers[Integer(instructions.fetch(pc + 13))] = (registers[instructions.fetch(pc + 14)] + instructions.fetch(pc + 15)) & 0xffffffff
             pc += 3 * Lowerer::WIDTH
           when 0 # Opcode::COPY
             b = instructions.fetch(pc + 2)
@@ -1237,7 +1240,7 @@ module Wardite
             if c >= 0
               next_frame.registers[0] = registers[c]
             else
-              call_site.copy_arguments(next_frame, frame)
+              call_site.copy_arguments(next_frame.registers, registers)
             end
             if tail
               frames.pop
@@ -1446,10 +1449,10 @@ module Wardite
             next
           when 52 # Opcode::GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = global_bits[slots ? slots.fetch(b) : b]
           when 53 # Opcode::GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 217 # Opcode::EXN_GLOBAL_GET
             b = instructions.fetch(pc + 2)
             exn = @instance.store.globals.fetch(b).value
@@ -1493,11 +1496,11 @@ module Wardite
           when 215 # Opcode::INDEXED_LOAD
             access = frame.function.indexed_accesses.fetch(instructions.fetch(pc + 3))
             address = registers.fetch(instructions.fetch(pc + 2))
-            registers[a] = Integer(memory_access(access.memory).indexed_load(access, address))
+            registers[a] = Integer(memory_access(Integer(access.memory)).indexed_load(access, address))
           when 216 # Opcode::INDEXED_STORE
             access = frame.function.indexed_accesses.fetch(instructions.fetch(pc + 3))
             address = registers.fetch(instructions.fetch(pc + 2))
-            memory_access(access.memory).store(address, access.offset, 1 << access.alignment, registers.fetch(a))
+            memory_access(Integer(access.memory)).store(address, Integer(access.offset), 1 << access.alignment, registers.fetch(a))
           when 62 # Opcode::MEMORY_SIZE
             registers[a] = memory_access(instructions.fetch(pc + 3)).size
           when 63 # Opcode::MEMORY_GROW
@@ -1508,7 +1511,7 @@ module Wardite
             # All shared accesses already take the memory lock, including
             # ordinary loads/stores. A fence needs no additional ordering.
             unless atomic.operation == AtomicSite::FENCE
-              previous = memory_access(atomic.memory).atomic(atomic, registers)
+              previous = memory_access(Integer(atomic.memory)).atomic(atomic, registers)
               registers[a] = previous if a >= 0
             end
           when 219 # Opcode::DATA_DROP
@@ -1531,7 +1534,7 @@ module Wardite
             registers[a] = address
             c = instructions.fetch(pc + 3)
             unless c == 0
-              value_slot = instructions.fetch(pc + 5)
+              value_slot = Integer(instructions.fetch(pc + 5))
               offset = instructions.fetch(pc + 7)
               if c == Opcode::I64_LOAD
                 registers[value_slot] = @store_access.load64(address, offset)
@@ -1711,28 +1714,28 @@ module Wardite
             @store_access.store32(registers[b], c, registers[a])
           when 115 # Opcode::I64_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = global_bits[slots ? slots.fetch(b) : b]
           when 116 # Opcode::I64_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 191 # Opcode::F32_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = global_bits[slots ? slots.fetch(b) : b]
           when 192 # Opcode::F64_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = global_bits[slots ? slots.fetch(b) : b]
           when 193 # Opcode::F32_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 194 # Opcode::F64_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 22 # Opcode::PROFILE
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
             metrics.record(a, b, c)
           else
-            execute_float(opcode, instructions, pc, a, frame)
+            execute_float(opcode, instructions, pc, a, registers)
           end
           pc += Lowerer::WIDTH
         end

@@ -201,11 +201,11 @@ module Wardite
         remainder = opcode == Opcode::I64_REM_S || opcode == Opcode::I64_REM_U
         left_negative = signed && left < 0
         right_negative = signed && right < 0
-        dividend = left_negative ? subtract_i64(0, left) : left
-        divisor = right_negative ? subtract_i64(0, right) : right
+        dividend = left_negative ? subtract_i64(0, Integer(left)) : left
+        divisor = right_negative ? subtract_i64(0, Integer(right)) : right
         result = unsigned_divide(dividend, divisor, remainder)
         negative = remainder ? left_negative : left_negative != right_negative
-        negative ? subtract_i64(0, result) : result
+        negative ? subtract_i64(0, Integer(result)) : result
       end
 
       # Shift in one dividend bit per step. Preserve the extra remainder bit
@@ -245,7 +245,7 @@ module Wardite
       # @rbs right: Integer
       # @rbs return: Integer
       def self.calculate(opcode, left, right)
-        case opcode
+        value = case opcode
         when Opcode::I64_ADD then add_i64(left, right)
         when Opcode::I64_SUB then subtract_i64(left, right)
         when Opcode::I64_MUL then multiply_i64(left, right)
@@ -287,6 +287,7 @@ module Wardite
         else
           raise Wardite::EvalError, "invalid i64 opcode"
         end
+        Integer(value)
       end
     end
   end
