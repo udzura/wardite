@@ -1528,9 +1528,17 @@ module Wardite
             b = instructions.fetch(pc + 2)
             address = registers.fetch(b) & 0xffffffff
             registers[a] = address
-            if instructions.fetch(pc + 3) == Opcode::I64_LOAD
-              registers[instructions.fetch(pc + 5)] = @store_access.load64(address, instructions.fetch(pc + 7))
-              pc += Lowerer::WIDTH
+            c = instructions.fetch(pc + 3)
+            unless c == 0
+              value_slot = instructions.fetch(pc + 5)
+              offset = instructions.fetch(pc + 7)
+              if c == Opcode::I64_LOAD
+                registers[value_slot] = @store_access.load64(address, offset)
+              else
+                @store_access.store64(address, offset, registers[value_slot])
+              end
+              pc += 2 * Lowerer::WIDTH
+              next
             end
           when 71 # Opcode::I64_EQ
             b = instructions.fetch(pc + 2)

@@ -947,9 +947,9 @@ module Wardite
             opcode = opcode == Opcode::CALL ? TAIL_DIRECT : TAIL_INDIRECT
           end
           # Use the wrap's unused fourth word as a lookahead hint. Keep
-          # the load intact for branches into the second instruction and
+          # the access intact for branches into the second instruction and
           # for native backends which execute the two operations separately.
-          if opcode == Opcode::I64_LOAD && pc > 0 &&
+          if (opcode == Opcode::I64_LOAD || opcode == Opcode::I64_STORE) && pc > 0 &&
               code.fetch(code.size - WIDTH) == Opcode::I32_WRAP_I64 && code.fetch(code.size - WIDTH + 1) == b
             code[code.size - 1] = opcode
           end

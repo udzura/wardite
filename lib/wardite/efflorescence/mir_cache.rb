@@ -14,7 +14,7 @@ module Wardite
     class MIRCache
       MAGIC = "WARDMIR\0".b
       FORMAT_VERSION = 3
-      CODE_VERSION = 27
+      CODE_VERSION = 28
       DIGEST_SIZE = 32
       LENGTH_SIZE = 8
       INTEGRITY_SIZE = LENGTH_SIZE + 2 * DIGEST_SIZE
@@ -575,7 +575,7 @@ module Wardite
             case EXTRA_OPERANDS[opcode]
             when :wrap
               if c != 0
-                raise Invalid unless c == I64_LOAD && pc + 2 * Lowerer::WIDTH <= code.size &&
+                raise Invalid unless (c == I64_LOAD || c == I64_STORE) && pc + 2 * Lowerer::WIDTH <= code.size &&
                   code[pc + 4] == c && code[pc + 6] == a
               end
             when :jump_table
