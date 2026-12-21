@@ -451,6 +451,8 @@ module Wardite
 
       ATOMIC: ::Integer
 
+      BR_TABLE: ::Integer
+
       # The remaining three instructions retain their ordinary four-word slots.
       SEQUENCE_HEADS: Array[Integer]
 
@@ -774,6 +776,13 @@ module Wardite
 
       # @rbs return: Array[Integer]
       def constant_registers: () -> Array[Integer]
+
+      # Lowered branch tables share one vector of absolute word offsets.
+      # @rbs return: Array[Integer]
+      def jump_targets: () -> Array[Integer]
+
+      # @rbs return: bool
+      def has_jump_targets?: () -> bool
 
       # @rbs return: Array[Integer]
       def bytecode: () -> Array[Integer]

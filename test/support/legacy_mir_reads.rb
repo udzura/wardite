@@ -18,7 +18,7 @@ module LegacyMIRReads
       [2, 3]
     when BR_IF_I64_EQ
       [1, 3]
-    when BR_IF, BR_IF_ZERO
+    when BR_IF, BR_IF_ZERO, BR_TABLE
       [1]
     when CALL
       (3...instruction.size).to_a

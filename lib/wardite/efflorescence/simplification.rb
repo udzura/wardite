@@ -143,6 +143,9 @@ module Wardite
           code.each do |insn|
             pos = Opcode.target_position(insn)
             insn[pos] = target.fetch(insn[pos]) if pos >= 0
+            if insn[0] == BR_TABLE
+              (2...insn.size).each { |i| insn[i] = target.fetch(insn[i]) }
+            end
           end
           live = Array.new(code.size, false)
           pending = [0]
@@ -155,6 +158,9 @@ module Wardite
               insn = code.fetch(pc)
               pos = Opcode.target_position(insn)
               pending << insn[pos] if pos >= 0
+              if insn[0] == BR_TABLE
+                (2...insn.size).each { |i| pending << insn[i] }
+              end
               break if Opcode.terminal?(insn[0])
               pc += 1
             end

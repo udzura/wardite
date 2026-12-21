@@ -40,6 +40,8 @@ module Wardite
 
       USES_DYNAMIC_CALLS: ::Integer
 
+      HAS_JUMP_TARGETS: ::Integer
+
       FUNCTION_FLAGS: untyped
 
       class Invalid < StandardError

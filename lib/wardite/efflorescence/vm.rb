@@ -1030,6 +1030,12 @@ module Wardite
           # Integer literal labels let Spinel emit a C switch. Keep the
           # Opcode comments in sync; the dispatch contract test checks them.
           case opcode
+          when 221 # Opcode::BR_TABLE
+            b = instructions.fetch(pc + 2)
+            c = instructions.fetch(pc + 3)
+            index = registers.fetch(a) & 0xffffffff
+            pc = Integer(frame.function.jump_targets.fetch(b + (index < c ? index : c)))
+            next
           when 195 # Opcode::BR_IF_I64_EQ
             if registers[a] == registers[instructions.fetch(pc + 3)]
               pc = Integer(instructions.fetch(pc + 2))

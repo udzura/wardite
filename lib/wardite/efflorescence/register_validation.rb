@@ -96,7 +96,7 @@ module Wardite
           instruction = instructions.fetch(pc)
           opcode = instruction[0]
           case opcode
-          when Opcode::EH_ENTER, Opcode::EH_TRIM, Opcode::THROW, Opcode::THROW_REF, Opcode::COPY_REF
+          when Opcode::BR_TABLE, Opcode::EH_ENTER, Opcode::EH_TRIM, Opcode::THROW, Opcode::THROW_REF, Opcode::COPY_REF
             return nil
           end
           position = Opcode.target_position(instruction)
@@ -431,6 +431,9 @@ module Wardite
           check_register(function, instruction[2], function.result_types.fetch(index))
         elsif opcode == Opcode::RESULT_GET
           raise TranslationError, "invalid call result" unless instruction[2] > 0 && destination >= 0
+        elsif opcode == Opcode::BR_TABLE
+          raise TranslationError, "missing branch table default" if instruction.size < 3
+          check_register(function, instruction[1], :i32)
         elsif opcode == Opcode::BR_IF_I64_EQ
           check_reads_of_type(function, instruction, :i64, read_count)
         elsif types

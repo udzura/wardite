@@ -119,6 +119,13 @@ module Wardite
             raise TranslationError, "invalid MIR branch target #{target}" unless target >= 0 && target < count
             @normal.fetch(pc) << target
           end
+          if instruction[0] == Opcode::BR_TABLE
+            (2...instruction.size).each do |i|
+              edge = instruction[i]
+              raise TranslationError, "invalid MIR branch table target" unless edge.between?(0, count - 1)
+              @normal.fetch(pc) << edge
+            end
+          end
           @normal.fetch(pc) << pc + 1 unless Opcode.terminal?(instruction[0]) || pc + 1 == count
         end
         function.handlers.each do |handler|
@@ -204,6 +211,13 @@ module Wardite
               raise TranslationError, "Efflorescence: invalid MIR branch target #{destination_pc}"
             end
             @leaders[destination_pc] = 1
+          end
+          if instruction[0] == Opcode::BR_TABLE
+            (2...instruction.size).each do |i|
+              edge = instruction[i]
+              raise TranslationError, "invalid MIR branch table target" unless edge.between?(0, @leaders.size - 1)
+              @leaders[edge] = 1
+            end
           end
           exceptional = @flow ? @flow.exceptional.fetch(pc) : [] #: Array[Wardite::Efflorescence::CatchTarget]
           exceptional.each { |clause| @leaders[clause.target_pc] = 1 }
@@ -897,12 +911,18 @@ module Wardite
       # @rbs return: void
       def compile_function(function, ir)
         code = [] #: Array[Integer]
+        function.jump_targets.clear if function.has_jump_targets?
         calls = [] #: Array[Wardite::Efflorescence::CallSite]
         function.instructions.each_with_index do |instruction, pc|
           opcode = instruction[0]
           a = instruction.size > 1 ? instruction[1] : 0
           b = instruction.size > 2 ? instruction[2] : 0
           c = instruction.size > 3 ? instruction[3] : 0
+          if opcode == Opcode::BR_TABLE
+            b = function.jump_targets.size
+            c = instruction.size - 3 # default is the final entry
+            lower_table(function, instruction)
+          end
           if opcode == Opcode::CALL
             callee = ir.function_at(instruction[2])
             arguments = [] #: Array[Integer]
@@ -928,6 +948,19 @@ module Wardite
         end
         function.lower_handlers
         function.install_code(code, calls)
+      end
+
+      # @rbs function: Function
+      # @rbs instruction: Instruction
+      # @rbs return: void
+      def lower_table(function, instruction)
+        (2...instruction.size).each do |i|
+          target = instruction[i]
+          stub = function.instructions.fetch(target)
+          # Skip a plain trampoline, retaining copies, trims and counters.
+          target = stub[1] if stub[0] == Opcode::BR
+          function.jump_targets << Integer(target) * WIDTH
+        end
       end
 
       # The translator emits trim(0), call, return for a tail transfer.

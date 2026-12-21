@@ -122,6 +122,9 @@ module Wardite
         function.instructions.each do |insn|
           position = Opcode.target_position(insn)
           targets[insn[position]] = true if position >= 0
+          if insn[0] == BR_TABLE
+            (2...insn.size).each { |i| targets[insn[i]] = true }
+          end
         end
         function.handlers.each do |handler|
           handler.clauses.each { |clause| targets[clause.target_pc] = true }

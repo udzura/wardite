@@ -107,6 +107,25 @@ module EfflorescenceM1Cases
             end unreachable
           end))
     WAT
+    ["dense br_table chooses between keeping and exiting handlers", <<~WAT, [["run", [0], 42], ["run", [1], 10], ["run", [3], 10], ["run", [-1], 42]]],
+      (module (tag $e (param i32))
+        (func (export "run") (param i32) (result i32)
+          block $outer (result i32)
+            try_table (catch $e $outer)
+              block $exit
+                block $inner (result i32)
+                  try_table (catch $e $inner)
+                    block $keep
+                      local.get 0 br_table $exit $keep $exit $keep $exit
+                    end
+                    i32.const 10 throw $e
+                  end unreachable
+                end return
+              end
+              i32.const 42 throw $e
+            end unreachable
+          end))
+    WAT
     ["br and br_table remove exited handlers", <<~WAT, [["run", [0], 42], ["run", [1], 42], ["run", [-1], 42]]],
       (module (tag $e (param i32))
         (func (export "run") (param i32) (result i32)

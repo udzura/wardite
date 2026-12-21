@@ -38,6 +38,9 @@ module Wardite
             edges << i + 1 unless Opcode.terminal?(op)
             pos = Opcode.target_position(insn)
             edges << insn[pos] / width if pos >= 0
+            if op == BR_TABLE
+              (0..c).each { |index| edges << function.jump_targets.fetch(b + index) / width }
+            end
             @successors << edges
           end
         end

@@ -14,7 +14,7 @@ module Wardite
     class MIRCache
       MAGIC = "WARDMIR\0".b
       FORMAT_VERSION = 3
-      CODE_VERSION = 24
+      CODE_VERSION = 25
       DIGEST_SIZE = 32
       LENGTH_SIZE = 8
       INTEGRITY_SIZE = LENGTH_SIZE + 2 * DIGEST_SIZE
@@ -29,7 +29,8 @@ module Wardite
       USES_EH = 4
       USES_STORE = 8
       USES_DYNAMIC_CALLS = 16
-      FUNCTION_FLAGS = USES_I64 | USES_FLOAT | USES_EH | USES_STORE | USES_DYNAMIC_CALLS
+      HAS_JUMP_TARGETS = 32
+      FUNCTION_FLAGS = HAS_JUMP_TARGETS | USES_I64 | USES_FLOAT | USES_EH | USES_STORE | USES_DYNAMIC_CALLS
 
       class Invalid < StandardError; end
 
@@ -183,11 +184,13 @@ module Wardite
           flags |= USES_EH if function.uses_eh
           flags |= USES_STORE if function.uses_store
           flags |= USES_DYNAMIC_CALLS if function.uses_dynamic_calls
+          flags |= HAS_JUMP_TARGETS if function.has_jump_targets?
           integers(flags)
           types(function.register_types)
           vector(function.initial_registers, "q<")
           vector(function.constant_registers)
           vector(function.bytecode, "q<")
+          vector(function.jump_targets) if function.has_jump_targets?
           call_count = function.call_site_count
           integers(call_count)
           call_count.times do |index|
@@ -246,6 +249,7 @@ module Wardite
 
         EXTRA_OPERANDS = Opcode::NAMES.each_index.map do |opcode|
           case opcode
+          when BR_TABLE then :jump_table
           when BR then :branch
           when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ then :conditional
           when CALL then :call
@@ -422,6 +426,10 @@ module Wardite
           code = function.bytecode
           @reader.read_into(code, "q<", 8)
           raise Invalid if code.empty? || code.size % Lowerer::WIDTH != 0
+          if (flags & HAS_JUMP_TARGETS) != 0
+            @reader.read_into(function.jump_targets, "l<", 4)
+            function.jump_targets.each { |target| check_target(target, code.size) }
+          end
         end
 
         # @rbs function: Function
@@ -564,6 +572,9 @@ module Wardite
               (mask[2] == 1 && !c.between?(0, register_count - 1))
 
             case EXTRA_OPERANDS[opcode]
+            when :jump_table
+              raise Invalid unless b >= 0 && c >= 0 && b < function.jump_targets.size && c < function.jump_targets.size - b
+              raise Invalid unless function.register_types.fetch(a) == :i32
             when :branch then check_target(a, code.size)
             when :conditional then check_target(b, code.size)
             when :call
