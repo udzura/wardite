@@ -115,12 +115,14 @@ module Wardite
           function.constant_registers.each { |r| constants[r] = true }
           code.each_with_index do |insn, pc|
             op = insn[0]
-            next unless (op == BR_IF || op == BR_IF_ZERO || op == BR_IF_I64_EQ) && constants[insn[1]]
-            next if op == BR_IF_I64_EQ && !constants[insn[3]]
+            compare = op == BR_IF_I64_EQ || op == BR_IF_I64_NE || op == BR_IF_I32_EQ || op == BR_IF_I32_NE
+            next unless (op == BR_IF || op == BR_IF_ZERO || compare) && constants[insn[1]]
+            next if compare && !constants[insn[3]]
             value = function.initial_value(insn[1])
             taken = case op
                     when BR_IF then value != 0
                     when BR_IF_ZERO then value == 0
+                    when BR_IF_I32_NE, BR_IF_I64_NE then value != function.initial_value(insn[3])
                     else value == function.initial_value(insn[3])
                     end
             code[pc] = Instruction.new([BR, taken ? insn[2] : pc + 1])

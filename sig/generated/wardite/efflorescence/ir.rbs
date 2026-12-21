@@ -453,6 +453,12 @@ module Wardite
 
       BR_TABLE: ::Integer
 
+      BR_IF_I32_EQ: ::Integer
+
+      BR_IF_I32_NE: ::Integer
+
+      BR_IF_I64_NE: ::Integer
+
       # The remaining three instructions retain their ordinary four-word slots.
       SEQUENCE_HEADS: Array[Integer]
 

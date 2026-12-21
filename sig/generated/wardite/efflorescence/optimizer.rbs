@@ -233,8 +233,9 @@ module Wardite
         private
 
         # @rbs opcode: Integer
+        # @rbs branch: Integer
         # @rbs return: Integer
-        def fused_branch: (Integer opcode) -> Integer
+        def fused_branch: (Integer opcode, Integer branch) -> Integer
       end
 
       class Superinstructions
