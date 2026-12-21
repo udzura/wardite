@@ -9,8 +9,7 @@ class DynamicTableTest < Test::Unit::TestCase
   def setup
     install = lambda do |store, args|
       memory = store.memories.fetch(0)
-      block = memory.load_wasm(64, args.first.value, table: store.tables.fetch(0))
-      @slot.replace(block, "f")
+      @slot.replace_wasm(memory, 64, args.first.value, "f")
       nil
     end
     @owner = load_efflorescence(<<~WAT, import_object: {h: {install: install}})
@@ -77,6 +76,20 @@ class DynamicTableTest < Test::Unit::TestCase
     assert_raise(Wardite::EvalError) { @table.function_slot(2) }
     assert_raise(Wardite::EvalError) { @table.function_slot(-1) }
     assert_raise(Wardite::LinkError) { @table.function_slot(0) }
+  end
+
+  test "preparation never executes the block and reused frames reset locals" do
+    length = write_module(<<~WAT)
+      (func (export "f") (result i32) (local i32)
+        i32.const 0 i32.const 0 i32.load i32.const 1 i32.add i32.store
+        local.get 0 i32.const 1 i32.add local.tee 0)
+    WAT
+    @slot.replace_wasm(@memory, 64, length, "f")
+    assert_equal 40, @memory.read_bytes(0, 4).unpack1("V")
+    3.times { assert_equal 1, @vm.call_unboxed("run", [0]) }
+    assert_equal 43, @memory.read_bytes(0, 4).unpack1("V")
+    pool = @table.refs[1].instance.runtime.instance_variable_get(:@table_pool)
+    assert_equal 1, pool.created
   end
 
   test "a stale handle cannot undo another writer's changes" do

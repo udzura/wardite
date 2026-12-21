@@ -1003,6 +1003,19 @@ module Wardite
       @current = replacement
     end
 
+    # Prepare every body before publishing generated code. Compilation never
+    # needs to invoke the export, which may have observable guest effects.
+    # @rbs memory: Memory
+    # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs name: String
+    # @rbs return: void
+    def replace_wasm(memory, offset, length, name)
+      instance = memory.load_wasm(offset, length, table: @table)
+      instance.runtime.prepare_all
+      replace(instance, name)
+    end
+
     # @rbs return: void
     def restore
       return if @current.equal?(@original)

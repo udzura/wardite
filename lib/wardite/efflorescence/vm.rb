@@ -70,6 +70,7 @@ module Wardite
         @mir_cache = mir_cache
         @snapshot = nil
         @live_calls = 0
+        @table_pool = nil #: FramePool?
         @module_source = Translator::ModuleSource.new(instance, source_code)
         translator = Translator.new(instance, @module_source)
         linked = translator.link
@@ -173,7 +174,7 @@ module Wardite
       # @rbs return: Array[Integer]
       def call_table_function(index, arguments)
         entry = @ir.entry_at(index)
-        first = execute(entry, arguments)
+        first = execute(entry, arguments, true)
         values = [] #: Array[Integer]
         if first
           values << first
@@ -690,8 +691,9 @@ module Wardite
       # calls synchronize globals before a callback can re-enter the VM.
       # @rbs entry: Wardite::Efflorescence::FunctionEntry
       # @rbs arguments: Array[Integer]
+      # @rbs table_call: bool
       # @rbs return: Integer?
-      def execute(entry, arguments)
+      def execute(entry, arguments, table_call = false)
         if entry.kind == :host
           read_globals if @has_globals
           metrics = @profiling ? Metrics.new : @metrics
@@ -713,9 +715,20 @@ module Wardite
           return result unless result.nil?
         end
         pools = new_pools
-        frame = pool_at(pools, entry.defined_index).acquire(-1)
+        # Generated blocks are single-function modules called repeatedly
+        # through the table. Reuse at most one idle frame per such module.
+        # Overlapping calls, profiling and page-backed JIT frames stay local.
+        reuse = table_call && @reuse_frames && !@profiling && !@jit && @live_calls == 0 && @ir.functions.size == 1
+        if reuse
+          pools[0] = @table_pool
+          @table_pool = nil
+        end
+        pool = pool_at(pools, entry.defined_index)
+        frame = pool.acquire(-1)
+        frame.caller_slots = 0
         arguments.each_with_index { |value, i| frame.registers[i] = value }
         result = run_frames(pools, [frame], 1)
+        @table_pool = pool if reuse && pool.created == 1
         entry.result_types.empty? ? nil : result
       end
 
