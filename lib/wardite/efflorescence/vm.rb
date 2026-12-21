@@ -1526,7 +1526,12 @@ module Wardite
             registers[a] = registers.fetch(b) == 0 ? 1 : 0
           when 70 # Opcode::I32_WRAP_I64
             b = instructions.fetch(pc + 2)
-            registers[a] = registers.fetch(b) & 0xffffffff
+            address = registers.fetch(b) & 0xffffffff
+            registers[a] = address
+            if instructions.fetch(pc + 3) == Opcode::I64_LOAD
+              registers[instructions.fetch(pc + 5)] = @store_access.load64(address, instructions.fetch(pc + 7))
+              pc += Lowerer::WIDTH
+            end
           when 71 # Opcode::I64_EQ
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
