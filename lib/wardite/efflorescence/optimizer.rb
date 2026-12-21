@@ -946,6 +946,13 @@ module Wardite
           if (opcode == Opcode::CALL || opcode == Opcode::CALL_INDIRECT) && tail_transfer?(function.instructions, pc)
             opcode = opcode == Opcode::CALL ? TAIL_DIRECT : TAIL_INDIRECT
           end
+          # Use the wrap's unused fourth word as a lookahead hint. Keep
+          # the load intact for branches into the second instruction and
+          # for native backends which execute the two operations separately.
+          if opcode == Opcode::I64_LOAD && pc > 0 &&
+              code.fetch(code.size - WIDTH) == Opcode::I32_WRAP_I64 && code.fetch(code.size - WIDTH + 1) == b
+            code[code.size - 1] = opcode
+          end
           target_position = Opcode.target_position(instruction)
           a *= WIDTH if target_position == 1
           b *= WIDTH if target_position == 2

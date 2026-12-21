@@ -14,7 +14,7 @@ module Wardite
     class MIRCache
       MAGIC = "WARDMIR\0".b
       FORMAT_VERSION = 3
-      CODE_VERSION = 26
+      CODE_VERSION = 27
       DIGEST_SIZE = 32
       LENGTH_SIZE = 8
       INTEGRITY_SIZE = LENGTH_SIZE + 2 * DIGEST_SIZE
@@ -249,6 +249,7 @@ module Wardite
 
         EXTRA_OPERANDS = Opcode::NAMES.each_index.map do |opcode|
           case opcode
+          when I32_WRAP_I64 then :wrap
           when BR_TABLE then :jump_table
           when BR then :branch
           when BR_IF, BR_IF_ZERO, BR_IF_I64_EQ, BR_IF_I32_EQ, BR_IF_I32_NE, BR_IF_I64_NE then :conditional
@@ -572,6 +573,11 @@ module Wardite
               (mask[2] == 1 && !c.between?(0, register_count - 1))
 
             case EXTRA_OPERANDS[opcode]
+            when :wrap
+              if c != 0
+                raise Invalid unless c == I64_LOAD && pc + 2 * Lowerer::WIDTH <= code.size &&
+                  code[pc + 4] == c && code[pc + 6] == a
+              end
             when :jump_table
               raise Invalid unless b >= 0 && c >= 0 && b < function.jump_targets.size && c < function.jump_targets.size - b
               raise Invalid unless function.register_types.fetch(a) == :i32
