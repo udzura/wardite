@@ -295,6 +295,11 @@ module Wardite
       # @rbs return: void
       def compile_function: (Wardite::Efflorescence::Function function, Wardite::Efflorescence::IR ir) -> void
 
+      # @rbs function: Function
+      # @rbs instruction: Instruction
+      # @rbs return: void
+      def lower_table: (Function function, Instruction instruction) -> void
+
       # The translator emits trim(0), call, return for a tail transfer.
       # Profile counters may occur between these instructions.
       # @rbs code: Array[Instruction]

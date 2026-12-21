@@ -686,6 +686,24 @@ module Wardite
               mark_unreachable
               next
             end
+            # Reuse the usual branch path for each distinct label, including
+            # parallel result copies, loop parameters and handler trimming.
+            if targets.size >= 4
+              words = [Opcode::BR_TABLE, selector]
+              emit(words)
+              entries = {} #: Hash[Integer, Integer]
+              targets << default
+              targets.each do |target|
+                key = target.object_id
+                unless entries.key?(key)
+                  entries[key] = @function.instructions.size
+                  branch(target, sources)
+                end
+                words << entries.fetch(key)
+              end
+              mark_unreachable
+              next
+            end
             # Fold repeated power-of-two prefixes before expanding comparisons.
             # Keep the original length check because out-of-range indices take the default.
             period = 1

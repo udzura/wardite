@@ -13,6 +13,8 @@ module Wardite
           edges = [] #: Array[Integer]
           latches = [] #: Array[Integer]
           code.each_with_index do |insn, pc|
+            # A table can enter a loop through more than one edge.
+            return if insn[0] == Opcode::BR_TABLE
             pos = Opcode.target_position(insn)
             next if pos < 0
             edges << pc
