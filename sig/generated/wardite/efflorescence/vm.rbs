@@ -238,8 +238,9 @@ module Wardite
       # calls synchronize globals before a callback can re-enter the VM.
       # @rbs entry: Wardite::Efflorescence::FunctionEntry
       # @rbs arguments: Array[Integer]
+      # @rbs table_call: bool
       # @rbs return: Integer?
-      def execute: (Wardite::Efflorescence::FunctionEntry entry, Array[Integer] arguments) -> Integer?
+      def execute: (Wardite::Efflorescence::FunctionEntry entry, Array[Integer] arguments, ?bool table_call) -> Integer?
 
       # @rbs return: Array[Wardite::Efflorescence::FramePool?]
       def new_pools: () -> Array[Wardite::Efflorescence::FramePool?]

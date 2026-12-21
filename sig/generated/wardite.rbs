@@ -328,6 +328,15 @@ module Wardite
     # @rbs return: void
     def replace: (Instance instance, String name) -> void
 
+    # Prepare every body before publishing generated code. Compilation never
+    # needs to invoke the export, which may have observable guest effects.
+    # @rbs memory: Memory
+    # @rbs offset: Integer
+    # @rbs length: Integer
+    # @rbs name: String
+    # @rbs return: void
+    def replace_wasm: (Memory memory, Integer offset, Integer length, String name) -> void
+
     # @rbs return: void
     def restore: () -> void
   end
