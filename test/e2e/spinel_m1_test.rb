@@ -60,6 +60,21 @@ class WarditeSpinelM1Test < Test::Unit::TestCase
     end
   end
 
+  test "i64 arithmetic wraps across the signed boundary" do
+    wat = <<~WAT
+      (module (func (export "wrap") (param i32) (result i32)
+        local.get 0 i64.extend_i32_u i64.const 9223372036854775807 i64.add
+        i64.const -9223372036854775808 i64.eq
+        i64.const -9223372036854775808 local.get 0 i64.extend_i32_u i64.sub
+        i64.const 9223372036854775807 i64.eq i32.and
+        i64.const 9223372036854775807 local.get 0 i64.extend_i32_u i64.const 1 i64.add i64.mul
+        i64.const -2 i64.eq i32.and))
+    WAT
+    with_wasm(wat) do |file|
+      MODES.each { |options| assert_native(file, "wrap", [1], 1, options) }
+    end
+  end
+
   EH_CASES.each do |name, wat, calls|
     test "M1 EH #{name}" do
       with_wasm(wat) do |file|

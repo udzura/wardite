@@ -1626,15 +1626,15 @@ module Wardite
           when 97 # Opcode::I64_ADD
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            registers[a] = I64Arithmetic.calculate(97, registers[b], registers[c])
+            registers[a] = I64Arithmetic.add_i64(registers[b], registers[c])
           when 98 # Opcode::I64_SUB
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            registers[a] = I64Arithmetic.calculate(98, registers[b], registers[c])
+            registers[a] = I64Arithmetic.subtract_i64(registers[b], registers[c])
           when 99 # Opcode::I64_MUL
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
-            registers[a] = I64Arithmetic.calculate(99, registers[b], registers[c])
+            registers[a] = I64Arithmetic.multiply_i64(registers[b], registers[c])
           when 100 # Opcode::I64_DIV_S
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
