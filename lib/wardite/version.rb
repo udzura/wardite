@@ -2,5 +2,5 @@
 # rbs_inline: enabled
 
 module Wardite
-  VERSION = "1.4.1" #: String
+  VERSION = "1.5.0-rc1" #: String
 end

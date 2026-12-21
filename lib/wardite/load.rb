@@ -621,7 +621,7 @@ module Wardite
         raise ArgumentError, "expected Wasm input for --compile-wmir" if emit_wmir && artifact_input
       end
       if (mir_cache || artifact_input || emit_wmir) && !mir_profile
-        require "wardite/efflorescence/mir_cache" unless RUBY_ENGINE == "spinel"
+        require_relative "efflorescence/mir_cache" unless RUBY_ENGINE == "spinel"
         bytes = "".b
         if artifact_input && buf.is_a?(File)
           artifact = Efflorescence::MIRArtifact.new(buf, mir_cache_verify)
@@ -694,7 +694,7 @@ module Wardite
           bindings.each_pair { |name, mod| import_object[name] = mod unless import_object.key?(name) }
         end
         if import_object.key?(:wasi_snapshot_preview1)
-          require "wardite/wasi" unless RUBY_ENGINE == "spinel"
+          require_relative "wasi" unless RUBY_ENGINE == "spinel"
           explicit = import_object.fetch(:wasi_snapshot_preview1)
           wasi_env = explicit if explicit.is_a?(Wardite::WasiSnapshotPreview1)
         elsif enable_wasi && sections_.any? { |section| section.is_a?(ImportSection) &&
@@ -702,7 +702,7 @@ module Wardite
           wasi_env = if RUBY_ENGINE == "spinel"
             Wardite::WasiSnapshotPreview1.new
           else
-            require "wardite/efflorescence/wasi"
+            require_relative "efflorescence/wasi"
             Wardite::Efflorescence::WasiSnapshotPreview1.new
           end
           import_object[:wasi_snapshot_preview1] = wasi_env

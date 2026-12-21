@@ -309,6 +309,14 @@ is included for context.
 
 ### Native executable with Spinel
 
+To embed Wardite in a Spinel project, add the following to `spin.toml`
+and use `require "wardite"` in your Ruby entry point.
+
+```toml
+[dependencies]
+wardite = { git = "https://github.com/udzura/wardite.git", ref = "v1.5.0-rc1" }
+```
+
 A `spin.toml` application is also available under [`spinel/`](spinel/README.md),
 using `lib/` as a local source dependency and the same CLI as the RubyGem.
 
@@ -333,9 +341,7 @@ exported memory.
 The build leaves inline RBS and Spinel's default integer overflow checks enabled.
 Wasm integer operations bound their intermediate values, so
 `--int-overflow=promote` is not required.
-CI and release builds pin Spinel commit `a64542970` from
-[Spinel #12380](https://github.com/matz/spinel/pull/12380), which uses Arm SHA2
-instructions to hash Wasm cache keys on supported AArch64 targets.
+CI and release builds pin [Spinel `2fd3bb6c2`](https://github.com/matz/spinel/commit/2fd3bb6c2de760604359e48ec71d78b7be4b95f2).
 See the [build instructions and host memory API](docs/efflorescence-spinel-linear-memory.md).
 Override `SPINEL`, `SPINELFLAGS`, `BUILD_DIR`, or `RUBY` when needed.
 

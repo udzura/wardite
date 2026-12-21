@@ -230,6 +230,11 @@ module Wardite
       # @rbs return: Wardite::Efflorescence::Tag
       def tag_at: (Integer index) -> Wardite::Efflorescence::Tag
 
+      # Give Spinel a concrete receiver for entries on a mixed operand.
+      # @rbs vector: Wardite::OperandVector
+      # @rbs return: Array[Integer]
+      def vector_entries: (Wardite::OperandVector vector) -> Array[Integer]
+
       # Catch labels resolve before pushing the try_table's own label.
       # @rbs clauses: Array[Integer]
       # @rbs return: Wardite::Efflorescence::HandlerDescriptor

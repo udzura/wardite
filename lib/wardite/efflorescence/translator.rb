@@ -446,7 +446,7 @@ module Wardite
               @function.uses_eh = true
               clauses = operands[1]
               fail_translation("expected catch clauses") unless clauses.is_a?(Wardite::OperandVector)
-              descriptor = make_handler(clauses.entries)
+              descriptor = make_handler(vector_entries(clauses))
               id = @function.handlers.size
               @function.handlers << descriptor
               emit([Opcode::EH_ENTER, id]) if @reachable
@@ -672,7 +672,7 @@ module Wardite
           when :br_table
             depths = operands[0]
             fail_translation("expected branch table") unless depths.is_a?(Wardite::OperandVector)
-            targets = depths.entries.map { |depth| label(depth) }
+            targets = vector_entries(depths).map { |depth| label(depth) }
             default = label(integer_operand(operands[1]))
             types = label_types(default)
             selector = pop_typed(:i32)
@@ -1176,6 +1176,13 @@ module Wardite
       def tag_at(index)
         fail_translation("invalid tag index #{index}") if index < 0
         @source.tags[index] || raise(TranslationError, context("invalid tag index #{index}"))
+      end
+
+      # Give Spinel a concrete receiver for entries on a mixed operand.
+      # @rbs vector: Wardite::OperandVector
+      # @rbs return: Array[Integer]
+      def vector_entries(vector)
+        vector.entries
       end
 
       # Catch labels resolve before pushing the try_table's own label.

@@ -981,9 +981,10 @@ module Wardite
       # @rbs instructions: Array[Integer]
       # @rbs pc: Integer
       # @rbs a: Integer
-      # @rbs registers: Array[Integer]
+      # @rbs frame: Wardite::Efflorescence::Frame
       # @rbs return: void
-      def execute_float(opcode, instructions, pc, a, registers)
+      def execute_float(opcode, instructions, pc, a, frame)
+        registers = frame.registers
         b = instructions.fetch(pc + 2)
         if opcode >= Opcode::F32_EQ && opcode <= Opcode::F64_COPYSIGN
           types = Opcode::FLOAT_ALU_TYPES.fetch(opcode)
@@ -1030,7 +1031,7 @@ module Wardite
       def execute_flat(frame, pools, active_frames, metrics)
         frames = active_frames
         registers = frame.registers
-        global_bits = @global_bits
+        # Read the typed array directly so Spinel keeps writes on the original storage.
         slots = @global_slots
         instructions = frame.instructions
         pc = Integer(frame.pc)
@@ -1236,7 +1237,7 @@ module Wardite
             if c >= 0
               next_frame.registers[0] = registers[c]
             else
-              call_site.copy_arguments(next_frame.registers, registers)
+              call_site.copy_arguments(next_frame, frame)
             end
             if tail
               frames.pop
@@ -1445,10 +1446,10 @@ module Wardite
             next
           when 52 # Opcode::GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
           when 53 # Opcode::GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 217 # Opcode::EXN_GLOBAL_GET
             b = instructions.fetch(pc + 2)
             exn = @instance.store.globals.fetch(b).value
@@ -1710,28 +1711,28 @@ module Wardite
             @store_access.store32(registers[b], c, registers[a])
           when 115 # Opcode::I64_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
           when 116 # Opcode::I64_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 191 # Opcode::F32_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
           when 192 # Opcode::F64_GLOBAL_GET
             b = instructions.fetch(pc + 2)
-            registers[a] = global_bits[slots ? slots.fetch(b) : b]
+            registers[a] = @global_bits[slots ? slots.fetch(b) : b]
           when 193 # Opcode::F32_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 194 # Opcode::F64_GLOBAL_SET
             b = instructions.fetch(pc + 2)
-            global_bits[slots ? slots.fetch(a) : a] = registers[b]
+            @global_bits[slots ? slots.fetch(a) : a] = registers[b]
           when 22 # Opcode::PROFILE
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
             metrics.record(a, b, c)
           else
-            execute_float(opcode, instructions, pc, a, registers)
+            execute_float(opcode, instructions, pc, a, frame)
           end
           pc += Lowerer::WIDTH
         end

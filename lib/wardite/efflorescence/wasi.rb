@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-require "wardite/wasi"
+require_relative "../wasi"
 
 module Wardite
   module Efflorescence

@@ -316,9 +316,9 @@ module Wardite
       # @rbs instructions: Array[Integer]
       # @rbs pc: Integer
       # @rbs a: Integer
-      # @rbs registers: Array[Integer]
+      # @rbs frame: Wardite::Efflorescence::Frame
       # @rbs return: void
-      def execute_float: (Integer opcode, Array[Integer] instructions, Integer pc, Integer a, Array[Integer] registers) -> void
+      def execute_float: (Integer opcode, Array[Integer] instructions, Integer pc, Integer a, Wardite::Efflorescence::Frame frame) -> void
 
       # @rbs frame: Frame
       # @rbs pc: Integer

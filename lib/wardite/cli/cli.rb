@@ -142,7 +142,14 @@ module Wardite
       # @rbs return: void
       def run
         if RUBY_ENGINE == "spinel"
-          __run
+          # Spinel only attaches a source location to errors on the main
+          # thread. Report the same Wasm diagnostic for every worker count.
+          begin
+            __run
+          rescue Efflorescence::TranslationError => error
+            warn "#{error.message} (Wardite::Efflorescence::TranslationError)"
+            exit 1
+          end
         else
           if profile_file_path
             require "vernier"
@@ -224,7 +231,7 @@ module Wardite
         if directory
           cache = runtime.mir_cache
           if cache && instance.wasi && !instance.start_section
-            require "wardite/efflorescence/snapshot" unless RUBY_ENGINE == "spinel"
+            require_relative "../efflorescence/snapshot" unless RUBY_ENGINE == "spinel"
             recorder = Wardite::Efflorescence::Snapshot.new(directory, instance, cache)
             frames = runtime.mir_cache_hit ? recorder.restore(runtime) : nil
             if frames

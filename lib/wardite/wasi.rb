@@ -1,13 +1,13 @@
 # rbs_inline: enabled
 
-require "wardite/wasm_module"
-require "wardite/wasi/consts"
-require "wardite/wasi/preopens"
-require "wardite/wasi/dirent_cache"
-require "wardite/wasi/poll"
+require_relative "wasm_module"
+require_relative "wasi/consts"
+require_relative "wasi/preopens"
+require_relative "wasi/dirent_cache"
+require_relative "wasi/poll"
 require "securerandom"
 if RUBY_ENGINE == "spinel"
-  require "wardite/wasi/spinel"
+  require_relative "wasi/spinel"
 else
   require "fcntl"
 end

@@ -1,0 +1,4 @@
+[package]
+name = "wardite"
+version = "1.5.0-rc1"
+exclude = ["misc/slides/fib.c"]

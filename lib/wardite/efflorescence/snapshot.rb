@@ -3,7 +3,7 @@
 
 require "digest"
 require "fileutils"
-require "wardite/efflorescence/mir_cache" unless RUBY_ENGINE == "spinel"
+require_relative "mir_cache" unless RUBY_ENGINE == "spinel"
 
 module Wardite
   module Efflorescence

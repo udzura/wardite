@@ -907,10 +907,11 @@ module Wardite
 
       # Keep the generic argument loop out of the interpreter's live locals.
       # The common single-argument path copies directly from the CALL operand.
-      # @rbs target: Array[Integer]
-      # @rbs source: Array[Integer]
+      # Pass frames so Spinel writes into the callee's register array in place.
+      # @rbs target: Wardite::Efflorescence::Frame
+      # @rbs source: Wardite::Efflorescence::Frame
       # @rbs return: void
-      def copy_arguments: (Array[Integer] target, Array[Integer] source) -> void
+      def copy_arguments: (Wardite::Efflorescence::Frame target, Wardite::Efflorescence::Frame source) -> void
     end
 
     class DynamicCallSite

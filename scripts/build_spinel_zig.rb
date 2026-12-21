@@ -33,7 +33,7 @@ elsif ARGV.first == "ar"
 end
 
 # Keep this revision in sync with the Spinel job in runtime-tests.yml.
-SPINEL_REF = "a6454297079f25e7d1d4d0d094ffdd45b3d9ac0b"
+SPINEL_REF = "2fd3bb6c2de760604359e48ec71d78b7be4b95f2"
 
 def run(*command, **options)
   system(*command, **options, exception: true)
