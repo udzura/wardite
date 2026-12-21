@@ -1061,7 +1061,7 @@ module Wardite
           if etype >= 4
             expressions << context.read(sbuf, type)
           else
-            elms << fetch_uleb128(sbuf)
+            elms << Integer(fetch_uleb128(sbuf))
           end
         end
         dest.expressions << expressions

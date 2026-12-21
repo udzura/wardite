@@ -421,8 +421,8 @@ module Wardite
     def initialize: (ExportSection export_section, Store store, ?Array[Efflorescence::Tag] tags) -> void
 
     # @rbs name: String
-    # @rbs return: exportHandle|nil
-    def []: (String name) -> (exportHandle | nil)
+    # @rbs return: exportHandle?
+    def []: (String name) -> exportHandle?
   end
 
   # TODO: common interface btw. WasmFunction and ExternalFunction?

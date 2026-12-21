@@ -1160,7 +1160,7 @@ module Wardite
     end
 
     # @rbs name: String
-    # @rbs return: exportHandle|nil
+    # @rbs return: exportHandle?
     def [](name)
       @mappings[name]&.[](1)
     end
