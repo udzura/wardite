@@ -157,6 +157,7 @@ module Wardite
       # @rbs right: Integer
       # @rbs return: Integer
       def self.add_i64(left, right)
+        return SpinelInteger.wardite_i64_add(left, right) if RUBY_ENGINE == "spinel"
         sum = low(left) + low(right)
         join(sum & MASK, (high(left) + high(right) + (sum >> 32)) & MASK)
       end
@@ -165,6 +166,7 @@ module Wardite
       # @rbs right: Integer
       # @rbs return: Integer
       def self.subtract_i64(left, right)
+        return SpinelInteger.wardite_i64_sub(left, right) if RUBY_ENGINE == "spinel"
         difference = low(left) - low(right)
         join(difference & MASK, (high(left) - high(right) + (difference >> 32)) & MASK)
       end
@@ -174,6 +176,7 @@ module Wardite
       # @rbs right: Integer
       # @rbs return: Integer
       def self.multiply_i64(left, right)
+        return SpinelInteger.wardite_i64_mul(left, right) if RUBY_ENGINE == "spinel"
         a0, a1, a2, a3 = left & 0xffff, (left >> 16) & 0xffff, (left >> 32) & 0xffff, (left >> 48) & 0xffff
         b0, b1, b2, b3 = right & 0xffff, (right >> 16) & 0xffff, (right >> 32) & 0xffff, (right >> 48) & 0xffff
         w0 = a0 * b0

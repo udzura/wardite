@@ -7,6 +7,12 @@ module Wardite
 
       def self.ffi_func: (Symbol, Array[Symbol], Symbol) -> void
 
+      def self.wardite_i64_add: (Integer, Integer) -> Integer
+
+      def self.wardite_i64_sub: (Integer, Integer) -> Integer
+
+      def self.wardite_i64_mul: (Integer, Integer) -> Integer
+
       def self.wardite_i64_shl: (Integer, Integer) -> Integer
 
       def self.wardite_i64_shr_u: (Integer, Integer) -> Integer
