@@ -409,6 +409,16 @@ module Wardite
         @decoded&.compact
       end
 
+      # Only loader-owned bodies have bytes to replay. Keep the load-time
+      # signatures so later edits to the instance cannot change block types.
+      # @rbs types: TypeSection
+      # @rbs return: void
+      def release_translation_body(types)
+        return unless translation_body
+        @type_section = types
+        @decoded = nil
+      end
+
       # @rbs return: Integer
       def instruction_count
         compact = translation_body
