@@ -3,8 +3,8 @@
 module Wardite
   module Efflorescence
     module Passes
-      # Give single-definition numeric temporaries in a straight-line block
-      # the same slot when their live intervals do not overlap. A source and
+      # Give single-definition numeric temporaries the same slot when
+      # their live intervals do not overlap. A source and
       # destination of the same instruction are deliberately kept distinct.
       class TemporarySlots
         MIN_SLOTS: ::Integer
@@ -17,16 +17,28 @@ module Wardite
         # @rbs return: void
         def self.run: (Function function) -> void
 
-        # @rbs leaders: Array[bool]
+        # Keep the earliest branch to each join. A backward edge can
+        # revisit a read or leave a value live through another iteration.
+        # Never share a temporary across either end of such an edge.
+        # @rbs incoming: Array[Integer]
+        # @rbs pc: Integer
         # @rbs target: Integer
         # @rbs return: void
-        def self.mark_target: (Array[bool] leaders, Integer target) -> void
+        def self.record_edge: (Array[Integer] incoming, Integer pc, Integer target) -> void
+
+        # For a definition at pc, stop at the nearest later label that can
+        # be reached without executing that definition. Branches originating
+        # inside the interval are harmless. Each label is pushed and popped
+        # at most once, even in functions with thousands of nested branches.
+        # @rbs incoming: Array[Integer]
+        # @rbs return: Array[Integer]
+        def self.interval_limits: (Array[Integer] incoming) -> Array[Integer]
 
         # @rbs function: Function
         # @rbs last: Array[Integer]
-        # @rbs leaders: Array[bool]
+        # @rbs limits: Array[Integer]
         # @rbs return: void
-        def self.assign: (Function function, Array[Integer] last, Array[bool] leaders) -> void
+        def self.assign: (Function function, Array[Integer] last, Array[Integer] limits) -> void
       end
     end
   end

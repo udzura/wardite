@@ -47,6 +47,69 @@ class EfflorescenceTemporarySlotsTest < Test::Unit::TestCase
     end
   end
 
+  test "a value defined before a forward branch can expire after the join" do
+    [[OP::BR_IF, 0, 3], [OP::BR_TABLE, 0, 2, 3, 3]].each do |branch|
+      fn = E::Function.new(0, [:i32], [:i32], 1)
+      a, b, c = Array.new(3) { fn.allocate_register(0) }
+      code = [[OP::COPY, a, 0], branch, [OP::COPY, b, 0], [OP::COPY, 1, a],
+        [OP::I32_ADD, c, 0, 1], [OP::RETURN, c]]
+      fn.replace_instructions(code.map { |op| E::Instruction.new(op) })
+      ops = finish(fn)
+      assert_equal ops[0][1], ops[4][1]
+      assert_not_equal ops[0][1], ops[2][1]
+      assert_equal 4, fn.register_count
+    end
+  end
+
+  test "a bypassing edge cannot turn an uninitialized read into a valid alias" do
+    fn = E::Function.new(0, [:i32], [:i32], 0)
+    a, b = Array.new(2) { fn.allocate_register(0) }
+    code = [[OP::COPY, a, 0], [OP::BR_IF, 0, 4], [OP::COPY, b, 0],
+      [OP::BR, 4], [OP::RETURN, b]]
+    fn.replace_instructions(code.map { |op| E::Instruction.new(op) })
+    error = assert_raise(E::TranslationError) { finish(fn) }
+    assert_include error.message, "read before definition"
+  end
+
+  test "a loop can read a value again after its last textual use" do
+    wasm = <<~WAT
+      (module
+        (func (export "run") (param i32) (result i32) (local i32)
+          local.get 0 #{"i32.const 1 i32.add " * 300}
+          loop (param i32) (result i32)
+            local.get 0 i32.add
+            local.get 0 i32.const 1 i32.sub local.tee 0
+            br_if 0
+          end))
+    WAT
+    [[], [:reuse], [:compact], [:all]].each do |disabled|
+      vm = load_efflorescence(wasm, disabled_optimizations: disabled).runtime
+      assert_equal 365, vm.call_unboxed("run", [10])
+      assert_equal 302, vm.call_unboxed("run", [1])
+    end
+  end
+
+  test "recursive frames retain the caller's value across forward branches" do
+    wasm = compile_efflorescence_wat(<<~WAT)
+      (module
+        (func $sum (export "run") (param i32) (result i32)
+          local.get 0
+          if (result i32)
+            local.get 0
+            #{"block local.get 0 br_if 0 end i32.const 1 i32.add " * 320}
+            local.get 0 i32.const 1 i32.sub call $sum i32.add
+          else i32.const 0 end))
+    WAT
+    sizes = [[:reuse], []].map do |disabled|
+      vm = Wardite::BinaryLoader.load_from_buffer(StringIO.new(wasm), enable_wasi: false,
+        disabled_optimizations: disabled).runtime
+      [20, 5].each { |n| assert_equal n * 320 + n * (n + 1) / 2, vm.call_unboxed("run", [n]) }
+      vm.ir.functions.first.register_count
+    end
+    assert_operator sizes.first, :>, 320
+    assert_operator sizes.last, :<, 16
+  end
+
   test "reuse preserves the arguments of calls and memory sites in lazy, eager and cached code" do
     wasm = compile_efflorescence_wat(<<~WAT)
       (module
