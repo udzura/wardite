@@ -214,6 +214,7 @@ module Wardite
       # @rbs entries: Array[FunctionEntry]
       def initialize(instance, source = ModuleSource.new(instance), entries = [])
         @source = source
+        @inspection_types = nil #: Wardite::TypeSection?
         @instance = instance
         @entries = entries
         @stack, @controls = [], []
@@ -873,6 +874,7 @@ module Wardite
         end
         FunctionEntry.check_signature(wasm.callsig, wasm.retsig, "function #{index}") if wasm.retsig.size > 1
         fail_translation("missing function end") unless @controls.empty?
+        body.release_translation_body(@inspection_types ||= @source.block_types) if compact
         @function
       end
 

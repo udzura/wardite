@@ -208,6 +208,43 @@ class EfflorescenceM1LoaderTest < Test::Unit::TestCase
     assert_empty other.body[1][2]
   end
 
+  test "translation drops private vectors and replays only the inspected body with load-time types" do
+    instance = load_wat(<<~WAT)
+      (module
+        (type $pair (func (result i32 i32)))
+        (func (export "sum") (result i32)
+          block (type $pair) i32.const 40 i32.const 2 end i32.add)
+        (func (export "idle") nop))
+    WAT
+    first, second = instance.code_section.func_codes
+    assert_nil first.translation_body
+    assert_nil second.translation_body
+    instance.type_section.defined_results.clear
+    calls = 0
+    trace = TracePoint.new(:call) do |event|
+      calls += 1 if event.self.equal?(Wardite::BinaryLoader) && event.method_id == :decode_body
+    end
+    trace.enable do
+      assert_equal 42, instance.runtime.call_unboxed("sum", [])
+      assert_equal 0, calls
+      body = first.body
+      assert_equal [:i32, :i32], body.first[2].first.result_types
+      assert_same body, instance.store.funcs.first.body
+      assert_equal 1, calls
+      body.clear
+      assert_equal 42, instance.runtime.call_unboxed("sum", [])
+      assert_equal [:nop, :end], second.body.map { |instruction| instruction[1] }
+      assert_equal 2, calls
+    end
+  end
+
+  test "release leaves a caller-supplied instruction array intact" do
+    tuples = Wardite::BinaryLoader.code_body(StringIO.new("\x01\x0b".b))
+    body = Wardite::CodeSection::CodeBody.new { |code| code.body = tuples }
+    body.release_translation_body(Wardite::TypeSection.new)
+    assert_same tuples, body.body
+  end
+
   test "eager feature validation resolves the original block and invalidates the summary on access" do
     loader = Wardite::BinaryLoader
     indexed_body = StringIO.new([0x02, 0x00, 0x0b, 0x0b].pack("C*"))
