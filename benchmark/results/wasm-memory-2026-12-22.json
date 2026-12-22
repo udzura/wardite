@@ -59,6 +59,15 @@
       ["lowergc","after_gc_at_prompt",581797979,484885]
     ]
   },
+  "separate_allocation_probe": {
+    "columns": ["wardite_commit","class","count","reported_bytes"],
+    "rows": [
+      ["9cae8e6","Array",33209720,5313555200],
+      ["9cae8e6","Wardite::Efflorescence::Instruction",3495082,83881968],
+      ["7292a93","Array",24107404,3857184640],
+      ["7292a93","Wardite::Efflorescence::Instruction",3495149,83883576]
+    ]
+  },
   "cli": {
     "columns": ["workload","build","warmup","seconds","peak_footprint_MiB","max_rss_MiB","result"],
     "rows": [
