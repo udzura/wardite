@@ -71,6 +71,33 @@ class EfflorescenceLazyPreparationTest < Test::Unit::TestCase
     end
   end
 
+  test "pending MIR round-trips calls, branch tables and independently mutable copies" do
+    wasm = compile_efflorescence_wat(<<~WAT)
+      (module
+        (func $sum (param i32 i32 i32) (result i32)
+          local.get 0 local.get 1 i32.add local.get 2 i32.add)
+        (func (export "run") (param i32) (result i32)
+          block $exit
+            local.get 0 br_table $exit $exit $exit $exit $exit
+          end
+          i32.const 20 i32.const 21 i32.const 1 call $sum))
+    WAT
+    vm = load_vm(wasm)
+    fn = vm.instance_variable_get(:@ir).functions.last
+    original = vm.semantic_ir.functions.last.instructions.map(&:operands)
+    packed = fn.instance_variable_get(:@packed_instructions)
+    assert_not_nil packed
+    assert_nil fn.instance_variable_get(:@instructions)
+    copy = fn.copy
+    assert_equal original, copy.instructions.map(&:operands)
+    copy.instructions.first[0] = -1
+    assert_same packed, fn.instance_variable_get(:@packed_instructions)
+    assert_equal original, fn.copy.instructions.map(&:operands)
+    assert_equal 42, vm.call_unboxed("run", [3])
+    assert_nil fn.instance_variable_get(:@packed_instructions)
+    assert_equal MIRGenerationDigest.ir(load_vm(wasm, mir_cache_eager: true).ir), MIRGenerationDigest.ir(vm.ir)
+  end
+
   test "a failed finish preserves the original function and permits retry" do
     wasm = compile_efflorescence_wat('(module (func (export "answer") (result i32) i32.const 42))')
     vm = load_vm(wasm, disabled_optimizations: [:all])

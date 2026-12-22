@@ -212,7 +212,9 @@ module Wardite
       # @rbs instance: Wardite::Instance
       # @rbs source: ModuleSource
       # @rbs entries: Array[FunctionEntry]
-      def initialize(instance, source = ModuleSource.new(instance), entries = [])
+      # @rbs pack: bool
+      def initialize(instance, source = ModuleSource.new(instance), entries = [], pack: false)
+        @pack = pack
         @source = source
         @inspection_types = nil #: Wardite::TypeSection?
         @instance = instance
@@ -330,7 +332,7 @@ module Wardite
       # @rbs limit: Integer
       # @rbs return: Thread
       def start_translation(first, limit)
-        worker = Translator.new(@instance, @source, @entries)
+        worker = Translator.new(@instance, @source, @entries, pack: @pack)
         Thread.new do
           Thread.current.report_on_exception = false
           worker.translate_range(first, limit)
@@ -346,7 +348,9 @@ module Wardite
         while index < limit
           wasm = @instance.store.funcs.fetch(index)
           if wasm.is_a?(Wardite::WasmFunction)
-            functions << translate_function(wasm, index, @entries.fetch(index).defined_index)
+            function = translate_function(wasm, index, @entries.fetch(index).defined_index)
+            function.pack_instructions! if @pack
+            functions << function
           end
           index += 1
         end

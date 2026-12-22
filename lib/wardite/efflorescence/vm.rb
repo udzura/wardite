@@ -72,7 +72,8 @@ module Wardite
         @live_calls = 0
         @table_pool = nil #: FramePool?
         @module_source = Translator::ModuleSource.new(instance, source_code)
-        translator = Translator.new(instance, @module_source)
+        lazy = !eager_mir && !mir_cache && !source_code.nil?
+        translator = Translator.new(instance, @module_source, pack: lazy)
         linked = translator.link
         @inspection_links = source_code ? linked.copy : nil
         if mir_cache && !profile && !cache_checked
@@ -82,12 +83,12 @@ module Wardite
         @preparer = nil
         @ir = if cached_functions
           IR.new(cached_functions, entries: linked.entries, hosts: linked.hosts)
-        elsif eager_mir || mir_cache || @module_source.code.nil?
-          build_mir(translator.translate(linked), profile, @module_source.code.nil?)
-        else
+        elsif lazy
           translator.translate(linked)
+        else
+          build_mir(translator.translate(linked), profile, @module_source.code.nil?)
         end
-        if cached_functions || (!eager_mir && !mir_cache && @module_source.code)
+        if cached_functions || lazy
           @preparer = FunctionPreparer.new(@ir, @configuration, @module_source.tags, profile, mir_cache)
         end
         start = instance.start_section

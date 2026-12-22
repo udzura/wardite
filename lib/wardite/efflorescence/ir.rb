@@ -877,6 +877,8 @@ module Wardite
         @result_types = result_types.dup
         @local_count = local_count
         @cache_pending = false
+        @packed_instructions = nil #: Array[Integer]?
+        @instructions = nil #: Array[Instruction]?
         # Spinel keeps this hot call-site table in a native pointer array.
         @calls = []
         @register_types = parameter_types + (local_types || Array.new(local_count, :i32))
@@ -928,9 +930,44 @@ module Wardite
         @dynamic_sites ||= [] #: Array[Wardite::Efflorescence::DynamicCallSite]
       end
 
+      # Pending functions need the exact semantic MIR, including variable-length
+      # calls and br_table targets, but no per-instruction objects until a pass
+      # starts editing them. This private buffer is independent of MIR2.
+      # @rbs return: void
+      def pack_instructions!
+        source = @instructions
+        return unless source && !source.empty?
+        words = [] #: Array[Integer]
+        source.each do |instruction|
+          words << instruction.size
+          words.concat(instruction.operands)
+        end
+        @packed_instructions = words
+        @instructions = nil
+      end
+
+      # @rbs words: Array[Integer]
+      # @rbs return: Array[Instruction]
+      def unpack_instructions(words)
+        output = [] #: Array[Instruction]
+        i = 0
+        while i < words.size
+          length = words.fetch(i)
+          output << Instruction.new(words.slice(i + 1, length) || raise)
+          i += length + 1
+        end
+        output
+      end
+      private :unpack_instructions
+
       # @rbs return: Array[Wardite::Efflorescence::Instruction]
       def instructions
-        @instructions ||= [] #: Array[Wardite::Efflorescence::Instruction]
+        current = @instructions
+        return current if current
+        words = @packed_instructions
+        result = words ? unpack_instructions(words) : [] #: Array[Instruction]
+        @packed_instructions = nil
+        @instructions = result
       end
 
       # @rbs return: Array[Integer]
@@ -996,6 +1033,7 @@ module Wardite
       # @rbs instructions: Array[Wardite::Efflorescence::Instruction]
       # @rbs return: void
       def replace_instructions(instructions)
+        @packed_instructions = nil
         @instructions = instructions
       end
 
@@ -1183,7 +1221,7 @@ module Wardite
       # @rbs body: Wardite::Efflorescence::Function
       # @rbs return: void
       def install_prepared(body)
-        @instructions = body.instructions
+        replace_instructions(body.instructions)
         @register_types = body.register_types
         @initial_registers = body.initial_registers
         @constant_registers = body.constant_registers
@@ -1231,7 +1269,10 @@ module Wardite
           end
           index += 1
         end
-        result.replace_instructions(instructions.map { |instruction| instruction.copy })
+        # Preparation works on a private copy. Leave pending MIR untouched so
+        # a failed optimization can retry without retaining two object graphs.
+        words = @packed_instructions
+        result.replace_instructions(words ? unpack_instructions(words) : instructions.map { |instruction| instruction.copy })
         result
       end
     end
