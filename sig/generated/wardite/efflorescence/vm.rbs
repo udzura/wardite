@@ -276,6 +276,13 @@ module Wardite
       # @rbs return: Wardite::Efflorescence::Frame?
       def execute_direct_host: (Wardite::Efflorescence::Frame frame, Integer site_id, Integer destination, Wardite::Efflorescence::Metrics metrics, Array[Wardite::Efflorescence::Frame] frames, Array[Wardite::Efflorescence::FramePool?] pools) -> Wardite::Efflorescence::Frame?
 
+      # Format details only on exhaustion. Both call paths count the outgoing
+      # frame's registers before acquiring the callee.
+      # @rbs frame: Frame
+      # @rbs depth: Integer
+      # @rbs return: void
+      def stack_exhausted!: (Frame frame, Integer depth) -> void
+
       # Keep table resolution and the additional call locals off the hot path.
       # @rbs frame: Wardite::Efflorescence::Frame
       # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
