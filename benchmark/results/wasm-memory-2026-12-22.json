@@ -1,0 +1,96 @@
+{
+  "unspin_vm": {
+    "columns": ["build","wardite_commit","binary_bytes"],
+    "rows": [
+      ["baseline","9cae8e6",4819000],
+      ["vectors","647b726",4802632],
+      ["released","f9b45cd",4819080],
+      ["packed","8f19d66",4819048],
+      ["lowered","eb38603",4819048],
+      ["final","7292a93",4802552]
+    ]
+  },
+  "alpine_stages": {
+    "columns": ["build","up_seconds","ready_MiB","peak_at_ready_MiB","after_exec_MiB","peak_after_exec_MiB"],
+    "rows": [
+      ["lowered",8.512,1788,1886,1788,1886],
+      ["packed",8.581,1912,2011,1914,2011],
+      ["released",8.977,2517,2517,2518,2518],
+      ["vectors",9.0,2896,2896,2896,2896],
+      ["baseline",9.94,5751,5814,5753,5814],
+      ["baseline",9.649,5818,5818,5819,5819],
+      ["vectors",8.862,2895,2895,2895,2895],
+      ["released",8.645,2516,2516,2517,2517],
+      ["packed",8.42,1911,2010,1912,2010],
+      ["lowered",8.749,1791,1886,1792,1886],
+      ["released",8.822,2519,2519,2520,2520],
+      ["lowered",8.631,1787,1883,1787,1883],
+      ["baseline",9.717,5746,5814,5747,5814],
+      ["packed",8.515,1910,2009,1912,2009],
+      ["vectors",8.904,2896,2896,2896,2896]
+    ]
+  },
+  "alpine_recheck_including_first_warmup": {
+    "columns": ["build","up_seconds","ready_MiB","peak_at_ready_MiB","after_exec_MiB","peak_after_exec_MiB"],
+    "rows": [
+      ["final",8.326,1789,1885,1790,1885],
+      ["baseline",9.843,5753,5815,5756,5815],
+      ["final",8.325,1790,1886,1791,1886],
+      ["final",8.267,1788,1883,1789,1883],
+      ["baseline",9.83,5751,5815,5753,5815],
+      ["baseline",11.549,5752,5814,5754,5814],
+      ["final",9.167,1792,1887,1793,1887]
+    ]
+  },
+  "separate_gc_probe": {
+    "columns": ["build","phase","bytes","heap_live_slots"],
+    "rows": [
+      ["basegc","start",4500841,1255],
+      ["basegc","after_parse",1902964473,9288178],
+      ["basegc","after_load",2867291799,14075328],
+      ["basegc","after_gc_after_load",2725675853,12865741],
+      ["basegc","at_prompt",3020629975,14373012],
+      ["basegc","after_gc_at_prompt",2773769396,12914018],
+      ["lowergc","start",4500841,1255],
+      ["lowergc","after_parse",424628298,1500271],
+      ["lowergc","after_load",1270793854,5122792],
+      ["lowergc","after_gc_after_load",525767572,360863],
+      ["lowergc","at_prompt",845377188,1739691],
+      ["lowergc","after_gc_at_prompt",581797979,484885]
+    ]
+  },
+  "cli": {
+    "columns": ["workload","build","warmup","seconds","peak_footprint_MiB","max_rss_MiB","result"],
+    "rows": [
+      ["mix","base",true,0.0585,5.88,10.84,"I32(-587397026)"],
+      ["mix","wardite",true,0.06196,5.86,10.83,"I32(-587397026)"],
+      ["mix","wardite",false,0.05736,5.89,10.84,"I32(-587397026)"],
+      ["mix","base",false,0.05853,5.88,10.84,"I32(-587397026)"],
+      ["mix","base",false,0.05761,5.89,10.86,"I32(-587397026)"],
+      ["mix","wardite",false,0.05729,5.86,10.83,"I32(-587397026)"],
+      ["mix","wardite",false,0.05675,5.86,10.83,"I32(-587397026)"],
+      ["mix","base",false,0.0572,5.89,10.86,"I32(-587397026)"],
+      ["mix","base",false,0.05694,5.89,10.86,"I32(-587397026)"],
+      ["mix","wardite",false,0.05692,5.88,10.84,"I32(-587397026)"],
+      ["mix","wardite",false,0.05702,5.86,10.83,"I32(-587397026)"],
+      ["mix","base",false,0.05763,5.89,10.86,"I32(-587397026)"],
+      ["ruby","base",true,4.17228,5489.19,5491.77,"4.0.9\n42"],
+      ["ruby","wardite",true,3.25761,2548.05,2666.33,"4.0.9\n42"],
+      ["ruby","wardite",false,3.27014,2548.11,2666.41,"4.0.9\n42"],
+      ["ruby","base",false,4.16242,5489.13,5491.67,"4.0.9\n42"],
+      ["ruby","base",false,4.15336,5489.15,5491.69,"4.0.9\n42"],
+      ["ruby","wardite",false,3.23576,2548.38,2666.67,"4.0.9\n42"],
+      ["ruby","wardite",false,3.30861,2551.17,2669.41,"4.0.9\n42"],
+      ["ruby","base",false,4.19759,5489.18,5491.75,"4.0.9\n42"]
+    ]
+  },
+  "inputs": {
+    "columns": ["name","bytes","sha256"],
+    "rows": [
+      ["unkernel.wasm",13346400,"462be42ae29e3b0797dbb49fd55bf1a092d8b7f31c4dcd781c42038edd52d61b"],
+      ["alpine.erofs",4046848,"562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc"],
+      ["ruby",17267227,"1e6953362fd62c5e1dcd2bf461c65c924653e5d94777621bedfa5907277270c8"],
+      ["mix.wasm",290,"c056fc8b3084432daae83bfac1b1a9bc53f12f12a18a37d85b41f3d031028407"]
+    ]
+  }
+}
