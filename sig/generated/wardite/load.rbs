@@ -402,7 +402,8 @@ module Wardite
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected) -> Array[Section]
+    # @rbs compact: bool
+    def self.sections: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected, ?compact: bool) -> Array[Section]
 
     # @rbs buf: File|StringIO
     # @rbs return: TypeSection
@@ -474,7 +475,8 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?TypeSection types) -> CodeSection
+    # @rbs compact: bool
+    def self.code_section: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?TypeSection types, ?compact: bool) -> CodeSection
 
     # @rbs bytes: String
     # @rbs defer_code: bool

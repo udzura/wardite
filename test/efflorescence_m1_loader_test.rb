@@ -141,6 +141,21 @@ class EfflorescenceM1LoaderTest < Test::Unit::TestCase
     end
   end
 
+  test "keeping raw section bytes does not resolve indexed blocks before validation" do
+    bytes = [7, 1, 5, 0, 2, 0, 11, 11].pack("C*")
+    section = Wardite::BinaryLoader.code_section(StringIO.new(bytes), false, true)
+    assert_equal bytes.byteslice(1..), section.source_bytes
+    code = section.func_codes.first
+    block = code.body.first[2].first
+    assert_equal 0, block.type_index
+    assert_empty block.result_types
+    types = Wardite::TypeSection.new
+    types.defined_types << []
+    types.defined_results << [:i32]
+    code.check_features(types)
+    assert_equal [:i32], block.result_types
+  end
+
   test "translation reuses one operand buffer across empty, scalar, vector and atomic instructions" do
     bytes = [
       0x41, 0x7f, 0x6a, 0x28, 0x42, 1, 7, 0x0e, 2, 0, 1, 2,
