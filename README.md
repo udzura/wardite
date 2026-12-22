@@ -367,6 +367,8 @@ make spinel SPINELFLAGS="-O2 -D WARDITE_MAX_CALLER_SLOTS=524288"
 
 `make spinel-zig` takes the same flags. The resulting binary ignores the
 runtime environment variable of that name.
+See the [Ruby Wasm and Alpine measurements](docs/efflorescence-caller-slots-ja.md)
+for the effect of temporary register reuse on frame size and process memory.
 
 #### Experimental function JIT on macOS arm64
 
