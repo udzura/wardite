@@ -4,8 +4,8 @@
 module Wardite
   module Efflorescence
     module Passes
-      # Give single-definition numeric temporaries in a straight-line block
-      # the same slot when their live intervals do not overlap. A source and
+      # Give single-definition numeric temporaries the same slot when
+      # their live intervals do not overlap. A source and
       # destination of the same instruction are deliberately kept distinct.
       class TemporarySlots
         MIN_SLOTS = 256
@@ -22,7 +22,7 @@ module Wardite
           code = function.instructions
           last = Array.new(function.register_count, UNSEEN)
           function.constant_registers.each { |slot| last[slot] = PINNED }
-          leaders = Array.new(code.size, false)
+          incoming = Array.new(code.size, code.size)
           code.each_with_index do |op, pc|
             # Include variable call arguments and operands in side tables.
             reads = function.read_count(op)
@@ -40,28 +40,57 @@ module Wardite
             end
             target = Opcode.target_position(op)
             if target >= 0
-              mark_target(leaders, op[target])
+              record_edge(incoming, pc, op[target])
             elsif op[0] == Opcode::BR_TABLE
-              (2...op.size).each { |index| mark_target(leaders, op[index]) }
+              (2...op.size).each { |index| record_edge(incoming, pc, op[index]) }
             end
-            leaders[pc + 1] = true if pc + 1 < code.size && (target >= 0 || Opcode.terminal?(op[0]))
           end
-          assign(function, last, leaders)
+          assign(function, last, interval_limits(incoming))
         end
 
-        # @rbs leaders: Array[bool]
+        # Keep the earliest branch to each join. A backward edge can
+        # revisit a read or leave a value live through another iteration.
+        # Never share a temporary across either end of such an edge.
+        # @rbs incoming: Array[Integer]
+        # @rbs pc: Integer
         # @rbs target: Integer
         # @rbs return: void
-        def self.mark_target(leaders, target)
-          raise TranslationError, "invalid MIR branch target #{target}" unless target.between?(0, leaders.size - 1)
-          leaders[target] = true
+        def self.record_edge(incoming, pc, target)
+          raise TranslationError, "invalid MIR branch target #{target}" unless target.between?(0, incoming.size - 1)
+          if target <= pc
+            incoming[target] = PINNED
+            incoming[pc + 1] = PINNED if pc + 1 < incoming.size
+          elsif pc < incoming.fetch(target)
+            incoming[target] = pc
+          end
+        end
+
+        # For a definition at pc, stop at the nearest later label that can
+        # be reached without executing that definition. Branches originating
+        # inside the interval are harmless. Each label is pushed and popped
+        # at most once, even in functions with thousands of nested branches.
+        # @rbs incoming: Array[Integer]
+        # @rbs return: Array[Integer]
+        def self.interval_limits(incoming)
+          limits = Array.new(incoming.size, incoming.size)
+          labels = [] #: Array[Integer]
+          pc = incoming.size
+          while pc > 0
+            pc -= 1
+            while !labels.empty? && incoming.fetch(labels.fetch(labels.size - 1)) >= pc
+              labels.pop
+            end
+            limits[pc] = labels.fetch(labels.size - 1) unless labels.empty?
+            labels << pc if incoming.fetch(pc) < incoming.size
+          end
+          limits
         end
 
         # @rbs function: Function
         # @rbs last: Array[Integer]
-        # @rbs leaders: Array[bool]
+        # @rbs limits: Array[Integer]
         # @rbs return: void
-        def self.assign(function, last, leaders)
+        def self.assign(function, last, limits)
           code = function.instructions
           fixed = function.parameter_count + function.local_count
           mapping = (0...function.register_count).to_a
@@ -70,14 +99,9 @@ module Wardite
           # through last[dst] once we no longer need that slot's end PC.
           expire = Array.new(code.size, UNSEEN)
           changed = false
-          limit = 0
           code.each_with_index do |op, pc|
-            if pc == limit
-              limit += 1
-              limit += 1 while limit < code.size && !leaders[limit]
-            end
             dst = Opcode.destination(op)
-            if dst >= fixed && last[dst] >= pc && last[dst] < limit
+            if dst >= fixed && last[dst] >= pc && last[dst] < limits.fetch(pc)
               pool = free[function.register_types.fetch(dst)]
               if pool
                 slot = pool.pop
