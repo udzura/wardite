@@ -90,7 +90,8 @@ module Wardite
       # @rbs instance: Wardite::Instance
       # @rbs source: ModuleSource
       # @rbs entries: Array[FunctionEntry]
-      def initialize: (Wardite::Instance instance, ?ModuleSource source, ?Array[FunctionEntry] entries) -> untyped
+      # @rbs pack: bool
+      def initialize: (Wardite::Instance instance, ?ModuleSource source, ?Array[FunctionEntry] entries, ?pack: bool) -> untyped
 
       # @rbs return: Wardite::Efflorescence::IR
       def link: () -> Wardite::Efflorescence::IR

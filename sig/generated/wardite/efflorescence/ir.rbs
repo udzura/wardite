@@ -777,6 +777,16 @@ module Wardite
       # @rbs return: Array[Wardite::Efflorescence::DynamicCallSite]
       def dynamic_sites: () -> Array[Wardite::Efflorescence::DynamicCallSite]
 
+      # Pending functions need the exact semantic MIR, including variable-length
+      # calls and br_table targets, but no per-instruction objects until a pass
+      # starts editing them. This private buffer is independent of MIR2.
+      # @rbs return: void
+      def pack_instructions!: () -> void
+
+      # @rbs words: Array[Integer]
+      # @rbs return: Array[Instruction]
+      def unpack_instructions: (Array[Integer] words) -> Array[Instruction]
+
       # @rbs return: Array[Wardite::Efflorescence::Instruction]
       def instructions: () -> Array[Wardite::Efflorescence::Instruction]
 
