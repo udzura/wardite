@@ -271,12 +271,61 @@ module Wardite
   class DecodedBody
     attr_reader :instructions #: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
     attr_reader :blocks #: Array[Block]
+    attr_reader :compact #: TranslationBody?
 
     # @rbs instructions: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
     # @rbs blocks: Array[Block]
-    def initialize(instructions, blocks)
+    # @rbs compact: TranslationBody?
+    def initialize(instructions, blocks, compact = nil)
+      @compact = compact
       @instructions = instructions
       @blocks = blocks
+    end
+  end
+
+  # Translation only reads the opcode and the operands in order. Keep three
+  # vectors per function instead of a tuple and an operand array per opcode.
+  # Repeated end offsets represent instructions without operands.
+  class TranslationBody
+    def initialize
+      @codes = [] #: Array[Symbol]
+      @ends = [] #: Array[Integer]
+      @values = [] #: Array[operandItem]
+    end
+
+    # @rbs code: Symbol
+    # @rbs operands: Array[operandItem]
+    # @rbs return: void
+    def append(code, operands)
+      @codes << code
+      @values.concat(operands)
+      @ends << @values.size
+    end
+
+    # @rbs return: Integer
+    def size
+      @codes.size
+    end
+
+    # @rbs pc: Integer
+    # @rbs return: Symbol
+    def code_at(pc)
+      @codes.fetch(pc)
+    end
+
+    # The caller owns the scratch array. No mutable array escapes to a host.
+    # @rbs pc: Integer
+    # @rbs operands: Array[operandItem]
+    # @rbs return: Symbol
+    def read(pc, operands)
+      operands.clear
+      i = pc.zero? ? 0 : @ends.fetch(pc - 1)
+      limit = @ends.fetch(pc)
+      while i < limit
+        operands << @values.fetch(i)
+        i += 1
+      end
+      @codes.fetch(pc)
     end
   end
 
@@ -304,9 +353,12 @@ module Wardite
 
       # @rbs return: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
       def body
-        check_features(@type_section) if @instruction_bytes || @instruction_map
-        # The caller can mutate both the array and the Block objects in it.
+        # Drop private validation data before exposing mutable tuples and Blocks.
         @decoded = nil
+        if @instruction_bytes || @instruction_map
+          check_features(@type_section)
+          @decoded = nil
+        end
         @body
       end
 
@@ -332,6 +384,7 @@ module Wardite
       # @rbs length: Integer
       # @rbs return: void
       def map_instructions(map, offset, length)
+        @decoded = nil
         @instruction_map = map
         @instruction_offset = offset
         @instruction_length = length
@@ -343,9 +396,38 @@ module Wardite
         install_decoded(BinaryLoader.decode_body(buf))
       end
 
+      # @rbs bytes: String
+      # @rbs return: void
+      def decode_for_translation(bytes)
+        decoded = BinaryLoader.decode_body(StringIO.new(bytes), compact: TranslationBody.new)
+        self.instruction_bytes = bytes.freeze
+        @decoded = decoded
+      end
+
+      # @rbs return: TranslationBody?
+      def translation_body
+        @decoded&.compact
+      end
+
+      # @rbs return: Integer
+      def instruction_count
+        compact = translation_body
+        compact ? compact.size : body.size
+      end
+
       # @rbs types: TypeSection?
       # @rbs return: void
-      def check_features(types)
+      # @rbs compact: bool
+      def check_features(types, compact: false)
+        # A cache miss has bytes but no decoded body yet.
+        if compact && !@decoded && (bytes = @instruction_bytes)
+          decode_for_translation(bytes)
+        end
+        if (decoded = @decoded)
+          check_decoded(decoded, types)
+          @type_section = types if decoded.compact
+          return
+        end
         if (map = @instruction_map)
           @instruction_bytes = map.get_string(@instruction_offset, @instruction_length)
           @instruction_map = nil
@@ -354,8 +436,6 @@ module Wardite
           decoded = BinaryLoader.decode_body(StringIO.new(bytes))
           check_decoded(decoded, types)
           install_decoded(decoded)
-        elsif (decoded = @decoded)
-          check_decoded(decoded, types)
         else
           check_instructions(@body, types)
         end
@@ -645,7 +725,7 @@ module Wardite
       version = preamble(buf)
       selected = {} #: Hash[String, Array[String]]
       custom_sections.each { |name| selected[name] = [] }
-      sections_ = sections(buf, !cache.nil?, true, artifact, selected)
+      sections_ = sections(buf, !cache.nil?, true, artifact, selected, compact: true)
       unless allow_initializers
         sections_.each do |section|
           if section.is_a?(StartSection) ||
@@ -750,7 +830,8 @@ module Wardite
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections(buf, defer_code = false, keep_code = false, artifact = nil, selected = {})
+    # @rbs compact: bool
+    def self.sections(buf, defer_code = false, keep_code = false, artifact = nil, selected = {}, compact: false)
       sections = [] #: Array[Section]
       context = InitializerContext.new
       previous = 0
@@ -794,7 +875,7 @@ module Wardite
             code_section_data = if artifact && buf.is_a?(File)
               artifact.code_section(buf, fetch_uleb128(buf), context.types)
             else
-              code_section(buf, defer_code, keep_code, context.types)
+              code_section(buf, defer_code, keep_code, context.types, compact: compact)
             end
             code_section_data.initializer_functions.concat(context.declared_functions)
             code_section_data
@@ -1170,10 +1251,11 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section(buf, defer_code = false, keep_code = false, types = TypeSection.new)
+    # @rbs compact: bool
+    def self.code_section(buf, defer_code = false, keep_code = false, types = TypeSection.new, compact: false)
       size = fetch_uleb128(buf)
       bytes = assert_read(buf, size)
-      section = decode_code_section(bytes, defer_code, types)
+      section = decode_code_section(bytes, defer_code, types, compact: compact)
       section.source_bytes = bytes.freeze if keep_code
       section
     end
@@ -1182,13 +1264,14 @@ module Wardite
     # @rbs defer_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.decode_code_section(bytes, defer_code = false, types = TypeSection.new)
+    # @rbs compact: bool
+    def self.decode_code_section(bytes, defer_code = false, types = TypeSection.new, compact: false)
       dest = CodeSection.new
       dest.size = bytes.bytesize
       sbuf = StringIO.new(bytes)
 
       len = fetch_uleb128(sbuf)
-      len.times { dest.func_codes << read_function_body(sbuf, defer_code, types) }
+      len.times { dest.func_codes << read_function_body(sbuf, defer_code, types, compact: compact) }
       raise LoadError, "section size mismatch" unless sbuf.eof?
       dest
     end
@@ -1197,7 +1280,8 @@ module Wardite
     # @rbs defer_code: bool
     # @rbs return: CodeSection::CodeBody
     # @rbs types: TypeSection
-    def self.read_function_body(sbuf, defer_code = false, types = TypeSection.new)
+    # @rbs compact: bool
+    def self.read_function_body(sbuf, defer_code = false, types = TypeSection.new, compact: false)
       ilen = fetch_uleb128(sbuf)
       code = assert_read(sbuf, ilen)
       raise LoadError, "END opcode expected" if code.empty?
@@ -1213,6 +1297,8 @@ module Wardite
         raise LoadError, "END opcode expected" if cbuf.eof?
         if defer_code
           body.instruction_bytes = (cbuf.read || "".b).freeze
+        elsif compact
+          body.decode_for_translation(cbuf.read || "".b)
         else
           body.decode_from(cbuf)
         end
@@ -1228,13 +1314,14 @@ module Wardite
     # @rbs buf: File|StringIO
     # @rbs return: DecodedBody
     # @rbs expression: bool
-    def self.decode_body(buf, expression: false)
+    # @rbs compact: TranslationBody?
+    def self.decode_body(buf, expression: false, compact: nil)
       dest = [] #: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
       blocks = [] #: Array[Block]
-      # HINT: [symname, index of op, index of else, index of end]
-      branching_stack = [] #: Array[[Symbol, Integer, Integer, Integer]]
-      fixed_stack = [] #: Array[[Symbol, Integer, Integer, Integer]]
+      # Only the tuple API needs explicit else/end positions.
+      branching_stack = [] #: Array[Integer]
       ended = false
+      scratch = [] #: Array[operandItem]
       while opcode = buf.getbyte
         if opcode == 0xfe
           operation = fetch_uleb128(buf)
@@ -1249,12 +1336,16 @@ module Wardite
             alignment &= 63
             offset = read_u64_for_i32(buf)
           end
-          dest << [:memory, :atomic, [operation, alignment, offset, memory_index], nil, nil]
+          if compact
+            compact.append(:atomic, [operation, alignment, offset, memory_index])
+          else
+            dest << [:memory, :atomic, [operation, alignment, offset, memory_index], nil, nil]
+          end
           next
         end
         spec = resolve_spec(opcode, buf)
         code = spec.code
-        operand = [] #: Array[operandItem]
+        operand = compact ? scratch.clear : [] #: Array[operandItem]
         memory_index = 0
         spec.operand_types.each do |typ|
           case typ
@@ -1319,49 +1410,40 @@ module Wardite
 
         operand << memory_index unless memory_index.zero?
         # HINT: [namespace, code, operand, else_pos, end_pos]
-        dest << [spec.namespace, code, operand, nil, nil]
+        if compact
+          compact.append(code, operand)
+        else
+          dest << [spec.namespace, code, operand, nil, nil]
+        end
         if code == :block || code == :loop || code == :if || code == :try_table
-          branching_stack << [code, dest.size - 1, -1, -1]
+          branching_stack << (compact ? compact.size - 1 : dest.size - 1)
         elsif code == :else
-          if branching_stack.empty?
-            raise "broken sequence: unmatched else"
-          else
-            last = branching_stack.pop || raise("[BUG] empty pop")
-            if last[0] != :if
-              raise "broken sequence: else without if"
-            end
-            branching_stack << [last[0], last[1], dest.size - 1, -1]
-          end
+          start = branching_stack.last || raise("broken sequence: unmatched else")
+          opener = compact ? compact.code_at(start) : dest.fetch(start)[1]
+          raise "broken sequence: else without if" unless opener == :if
+          dest[start][3] = dest.size - 1 unless compact
         elsif code == :end
           if expression && branching_stack.empty?
             ended = true
             break
           end
-          unless branching_stack.empty?
-            last = branching_stack.pop || raise("[BUG] empty pop")
-            fixed_stack << [last[0], last[1], last[2], dest.size - 1]
+          start = branching_stack.pop
+          if start && !compact
+            first = dest.fetch(start)
+            first[3] ||= dest.size - 1 if first[1] == :if
+            first[4] = dest.size - 1
           end
         end
       end
 
-      raise LoadError, "END opcode expected" if !expression && !dest.empty? && dest.last&.[](1) != :end
+      count = compact ? compact.size : dest.size
+      if !expression && count > 0
+        last = compact ? compact.code_at(count - 1) : dest.fetch(count - 1)[1]
+        raise LoadError, "END opcode expected" unless last == :end
+      end
       raise LoadError, "unterminated constant expression" if expression && !ended
       raise LoadError, "unterminated structured control" unless branching_stack.empty?
-      fixed_stack.each do |(sym, begin_idx, else_idx, end_idx)|
-        if end_idx == -1
-          raise "broken sequence: branching without end"
-        end
-        case sym
-        when :block, :loop, :try_table
-          dest[begin_idx][-1] = end_idx
-        when :if
-          dest[begin_idx][-2] = else_idx == -1 ? end_idx : else_idx
-          dest[begin_idx][-1] = end_idx
-        else
-          raise "[BUG] unknown sym #{sym.inspect}"
-        end
-      end
-      DecodedBody.new(dest, blocks)
+      DecodedBody.new(dest, blocks, compact)
     rescue => e
       require "pp"
       $stderr.puts "parsed:::"

@@ -140,9 +140,37 @@ module Wardite
 
     attr_reader blocks: Array[Block]
 
+    attr_reader compact: TranslationBody?
+
     # @rbs instructions: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
     # @rbs blocks: Array[Block]
-    def initialize: (Array[[ Symbol, Symbol, Array[operandItem], Integer?, Integer? ]] instructions, Array[Block] blocks) -> untyped
+    # @rbs compact: TranslationBody?
+    def initialize: (Array[[ Symbol, Symbol, Array[operandItem], Integer?, Integer? ]] instructions, Array[Block] blocks, ?TranslationBody? compact) -> untyped
+  end
+
+  # Translation only reads the opcode and the operands in order. Keep three
+  # vectors per function instead of a tuple and an operand array per opcode.
+  # Repeated end offsets represent instructions without operands.
+  class TranslationBody
+    def initialize: () -> untyped
+
+    # @rbs code: Symbol
+    # @rbs operands: Array[operandItem]
+    # @rbs return: void
+    def append: (Symbol code, Array[operandItem] operands) -> void
+
+    # @rbs return: Integer
+    def size: () -> Integer
+
+    # @rbs pc: Integer
+    # @rbs return: Symbol
+    def code_at: (Integer pc) -> Symbol
+
+    # The caller owns the scratch array. No mutable array escapes to a host.
+    # @rbs pc: Integer
+    # @rbs operands: Array[operandItem]
+    # @rbs return: Symbol
+    def read: (Integer pc, Array[operandItem] operands) -> Symbol
   end
 
   class CodeSection < Section
@@ -178,9 +206,20 @@ module Wardite
       # @rbs return: void
       def decode_from: (File | StringIO buf) -> void
 
+      # @rbs bytes: String
+      # @rbs return: void
+      def decode_for_translation: (String bytes) -> void
+
+      # @rbs return: TranslationBody?
+      def translation_body: () -> TranslationBody?
+
+      # @rbs return: Integer
+      def instruction_count: () -> Integer
+
       # @rbs types: TypeSection?
       # @rbs return: void
-      def check_features: (TypeSection? types) -> void
+      # @rbs compact: bool
+      def check_features: (TypeSection? types, ?compact: bool) -> void
 
       private
 
@@ -363,7 +402,8 @@ module Wardite
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected) -> Array[Section]
+    # @rbs compact: bool
+    def self.sections: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?Efflorescence::MIRArtifact? artifact, ?Hash[String, Array[String]] selected, ?compact: bool) -> Array[Section]
 
     # @rbs buf: File|StringIO
     # @rbs return: TypeSection
@@ -435,19 +475,22 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?TypeSection types) -> CodeSection
+    # @rbs compact: bool
+    def self.code_section: (File | StringIO buf, ?bool defer_code, ?bool keep_code, ?TypeSection types, ?compact: bool) -> CodeSection
 
     # @rbs bytes: String
     # @rbs defer_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.decode_code_section: (String bytes, ?bool defer_code, ?TypeSection types) -> CodeSection
+    # @rbs compact: bool
+    def self.decode_code_section: (String bytes, ?bool defer_code, ?TypeSection types, ?compact: bool) -> CodeSection
 
     # @rbs sbuf: StringIO
     # @rbs defer_code: bool
     # @rbs return: CodeSection::CodeBody
     # @rbs types: TypeSection
-    def self.read_function_body: (StringIO sbuf, ?bool defer_code, ?TypeSection types) -> CodeSection::CodeBody
+    # @rbs compact: bool
+    def self.read_function_body: (StringIO sbuf, ?bool defer_code, ?TypeSection types, ?compact: bool) -> CodeSection::CodeBody
 
     # @rbs buf: File|StringIO
     # @rbs return: Array[[Symbol, Symbol, Array[operandItem], Integer?, Integer?]]
@@ -456,7 +499,8 @@ module Wardite
     # @rbs buf: File|StringIO
     # @rbs return: DecodedBody
     # @rbs expression: bool
-    def self.decode_body: (File | StringIO buf, ?expression: bool) -> DecodedBody
+    # @rbs compact: TranslationBody?
+    def self.decode_body: (File | StringIO buf, ?expression: bool, ?compact: TranslationBody?) -> DecodedBody
 
     # Table limits and memarg offsets use u64 even for 32-bit addresses.
     # Preserve overflow beyond i32 without overflowing a native register.

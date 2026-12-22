@@ -74,7 +74,7 @@ module Wardite
         if cached_functions
           body.type_section = types
         else
-          body.check_features(types)
+          body.check_features(types, compact: true)
         end
       end
       check_data_count

@@ -141,6 +141,73 @@ class EfflorescenceM1LoaderTest < Test::Unit::TestCase
     end
   end
 
+  test "keeping raw section bytes does not resolve indexed blocks before validation" do
+    bytes = [7, 1, 5, 0, 2, 0, 11, 11].pack("C*")
+    section = Wardite::BinaryLoader.code_section(StringIO.new(bytes), false, true)
+    assert_equal bytes.byteslice(1..), section.source_bytes
+    code = section.func_codes.first
+    block = code.body.first[2].first
+    assert_equal 0, block.type_index
+    assert_empty block.result_types
+    types = Wardite::TypeSection.new
+    types.defined_types << []
+    types.defined_results << [:i32]
+    code.check_features(types)
+    assert_equal [:i32], block.result_types
+  end
+
+  test "translation reuses one operand buffer across empty, scalar, vector and atomic instructions" do
+    bytes = [
+      0x41, 0x7f, 0x6a, 0x28, 0x42, 1, 7, 0x0e, 2, 0, 1, 2,
+      0xfe, 0x10, 2, 0, 0x0b
+    ].pack("C*")
+    body = Wardite::CodeSection::CodeBody.new { |code| code.decode_for_translation(bytes) }
+    stream = body.translation_body
+    scratch = []
+    assert_equal 6, body.instruction_count
+    assert_equal :i32_const, stream.read(0, scratch)
+    assert_equal [-1], scratch
+    assert_equal :i32_add, stream.read(1, scratch)
+    assert_empty scratch
+    assert_equal :i32_load, stream.read(2, scratch)
+    assert_equal [2, 7, 1], scratch
+    assert_equal :br_table, stream.read(3, scratch)
+    assert_equal [0, 1], scratch[0].entries
+    assert_equal 2, scratch[1]
+    assert_equal :atomic, stream.read(4, scratch)
+    assert_equal [0x10, 2, 0, 0], scratch
+    assert_equal :end, stream.read(5, scratch)
+    assert_empty scratch
+    assert_equal :i32_const, stream.read(0, scratch)
+    assert_equal [-1], scratch
+  end
+
+  test "translation preserves eager structural checks and separate mutable tuple views" do
+    loader = Wardite::BinaryLoader
+    [[0x41, 1], [0x02, 0x40], [0xfe, 3, 0]].each do |bytes|
+      assert_raise(Wardite::LoadError) do
+        loader.decode_body(StringIO.new(bytes.pack("C*")), compact: Wardite::TranslationBody.new)
+      end
+    end
+    instance = load_wat(<<~WAT)
+      (module
+        (func (export "choose") (param i32) (result i32)
+          local.get 0 if (result i32) i32.const 42 else i32.const 7 end)
+        (func nop nop))
+    WAT
+    fn, other = instance.store.funcs
+    assert_equal 42, instance.runtime.call_unboxed("choose", [1])
+    view = fn.body
+    assert_same view, fn.body
+    assert_same view, instance.code_section.func_codes.first.body
+    assert_equal [3, 5], view[1].last(2)
+    assert_equal [:i32], view[1][2].first.result_types
+    view[2][2][0] = 3
+    assert_equal 42, instance.runtime.call_unboxed("choose", [1])
+    other.body.first[2] << 99
+    assert_empty other.body[1][2]
+  end
+
   test "eager feature validation resolves the original block and invalidates the summary on access" do
     loader = Wardite::BinaryLoader
     indexed_body = StringIO.new([0x02, 0x00, 0x0b, 0x0b].pack("C*"))

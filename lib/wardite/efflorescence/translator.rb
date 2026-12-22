@@ -289,7 +289,7 @@ module Wardite
       def translate_parallel(workers)
         store = @instance.store.funcs
         total = 0
-        store.each { |wasm| total += wasm.body.size if wasm.is_a?(Wardite::WasmFunction) }
+        store.each { |wasm| total += wasm.code_body.instruction_count if wasm.is_a?(Wardite::WasmFunction) }
         target = (total + workers - 1) / workers
         starts = [0]
         accumulated = 0
@@ -299,7 +299,7 @@ module Wardite
             starts << index
             accumulated = 0
           end
-          accumulated += wasm.body.size
+          accumulated += wasm.code_body.instruction_count
         end
         threads = [] #: Array[Thread]
         begin
@@ -359,8 +359,8 @@ module Wardite
       # @rbs return: IR
       def translate_source(linked, bytes)
         @entries = linked.entries
-        bodies = BinaryLoader.decode_code_section(bytes, false, @source.block_types).func_codes
         types = @source.block_types
+        bodies = BinaryLoader.decode_code_section(bytes, false, types, compact: true).func_codes
         functions = [] #: Array[Wardite::Efflorescence::Function]
         linked.entries.each_with_index do |entry, index|
           next unless entry.kind == :defined
@@ -397,10 +397,18 @@ module Wardite
         @f64_constants = nil
         @reachable, @handler_depth = true, 0
         @controls << new_control(:function, wasm.retsig)
-        wasm.body.each_with_index do |instruction, pc|
+        body = wasm.code_body
+        compact = body.translation_body
+        operands = [] #: Array[Wardite::operandItem]
+        body.instruction_count.times do |pc|
           @wasm_pc = pc
           fail_translation("instruction after function end") if @controls.empty?
-          code, operands = instruction[1], instruction[2]
+          if compact
+            code = compact.read(pc, operands)
+          else
+            instruction = body.body.fetch(pc)
+            code, operands = instruction[1], instruction[2]
+          end
           if (code == :memory_init || code == :data_drop) && !@source.has_data_count
             raise Wardite::LoadError, "data count section required"
           end
