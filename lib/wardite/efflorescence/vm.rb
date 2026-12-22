@@ -5,7 +5,15 @@ module Wardite
   module Efflorescence
     class VM
       MAX_CALL_FRAMES = 8192
-      MAX_CALLER_SLOTS = 512 * 1024
+
+      # Spinel accepts -D WARDITE_MAX_CALLER_SLOTS=... at build time.
+      # @type const WARDITE_MAX_CALLER_SLOTS: Integer
+
+      MAX_CALLER_SLOTS = Integer(
+        defined?(WARDITE_MAX_CALLER_SLOTS) ? WARDITE_MAX_CALLER_SLOTS : 1024 * 1024
+      )
+      raise ArgumentError, "WARDITE_MAX_CALLER_SLOTS must be positive" unless MAX_CALLER_SLOTS > 0
+
       attr_reader :instance #: Wardite::Instance
       # @rbs @preparer: FunctionPreparer?
       attr_reader :metrics #: Wardite::Efflorescence::Metrics

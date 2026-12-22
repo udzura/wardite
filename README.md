@@ -345,6 +345,24 @@ CI and release builds pin [Spinel `2fd3bb6c2`](https://github.com/matz/spinel/co
 See the [build instructions and host memory API](docs/efflorescence-spinel-linear-memory.md).
 Override `SPINEL`, `SPINELFLAGS`, `BUILD_DIR`, or `RUBY` when needed.
 
+#### Caller register budget
+
+Wardite allows up to 8,192 active Wasm frames. A non-tail call also traps
+when the caller frames together reach 1,048,576 register slots. This limit
+does not preallocate memory. Large recursive functions, including Ruby's
+Prism compiler during startup, can reach the slot limit long before the
+frame limit.
+
+To set the slot limit in a Spinel binary, pass a positive decimal integer
+at build time. For example, to restore the previous limit, run
+
+```sh
+make spinel SPINELFLAGS="-O2 -D WARDITE_MAX_CALLER_SLOTS=524288"
+```
+
+`make spinel-zig` takes the same flags. The resulting binary ignores the
+runtime environment variable of that name.
+
 #### Experimental function JIT on macOS arm64
 
 Set `WARDITE_MIR_JIT=1` before starting Wardite to try the AArch64 backend.
