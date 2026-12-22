@@ -69,6 +69,7 @@ module CoreSpec
 
   def self.matches?(expected, actual)
     return true if expected == actual
+    return true if expected == "exhaustion:call stack exhausted" && actual.start_with?("exhaustion:call stack exhausted (")
     return true if expected == "malformed:illegal opcode" && actual.start_with?("malformed:illegal opcode ")
     # A bounded decoder can encounter the end of a section before reading the
     # invalid immediate or following section that the reference interpreter sees.

@@ -854,6 +854,17 @@ module Wardite
         propagate(error.exception_value, frames, pools)
       end
 
+      # Format details only on exhaustion. Both call paths count the outgoing
+      # frame's registers before acquiring the callee.
+      # @rbs frame: Frame
+      # @rbs depth: Integer
+      # @rbs return: void
+      def stack_exhausted!(frame, depth)
+        slots = frame.caller_slots + frame.registers.size
+        limit = depth >= MAX_CALL_FRAMES ? "MAX_CALL_FRAMES" : "MAX_CALLER_SLOTS"
+        raise Wardite::StackExhausted, "call stack exhausted (#{limit}, frames #{depth}/#{MAX_CALL_FRAMES}, caller slots #{slots}/#{MAX_CALLER_SLOTS}, function #{frame.function.index})"
+      end
+
       # Keep table resolution and the additional call locals off the hot path.
       # @rbs frame: Wardite::Efflorescence::Frame
       # @rbs pools: Array[Wardite::Efflorescence::FramePool?]
@@ -887,7 +898,7 @@ module Wardite
           frame
         else
           frame.pc += Lowerer::WIDTH
-          raise Wardite::StackExhausted, "call stack exhausted" if !tail && (frames.size >= MAX_CALL_FRAMES || frame.caller_slots + registers.size >= MAX_CALLER_SLOTS)
+          stack_exhausted!(frame, frames.size) if !tail && (frames.size >= MAX_CALL_FRAMES || frame.caller_slots + registers.size >= MAX_CALLER_SLOTS)
           next_frame = pool_at(pools, entry.defined_index).acquire(tail ? frame.return_register : destination)
           if tail
             frames.pop
@@ -1244,7 +1255,7 @@ module Wardite
             call_site = frame.function.call_site(b)
             pool = pools[call_site.pool_index] || pool_at(pools, call_site.pool_index)
             tail = opcode == Lowerer::TAIL_DIRECT && frame.handlers.empty?
-            raise Wardite::StackExhausted, "call stack exhausted" if !tail && (frames.size >= MAX_CALL_FRAMES || frame.caller_slots + registers.size >= MAX_CALLER_SLOTS)
+            stack_exhausted!(frame, frames.size) if !tail && (frames.size >= MAX_CALL_FRAMES || frame.caller_slots + registers.size >= MAX_CALLER_SLOTS)
             next_frame = pool.acquire(tail ? frame.return_register : a)
             if c >= 0
               next_frame.registers[0] = registers[c]
