@@ -735,7 +735,7 @@ module Wardite
       version = preamble(buf)
       selected = {} #: Hash[String, Array[String]]
       custom_sections.each { |name| selected[name] = [] }
-      sections_ = sections(buf, !cache.nil?, true, artifact, selected)
+      sections_ = sections(buf, !cache.nil?, true, artifact, selected, compact: true)
       unless allow_initializers
         sections_.each do |section|
           if section.is_a?(StartSection) ||
@@ -840,7 +840,8 @@ module Wardite
     # @rbs return: Array[Section]
     # @rbs artifact: Efflorescence::MIRArtifact?
     # @rbs selected: Hash[String, Array[String]]
-    def self.sections(buf, defer_code = false, keep_code = false, artifact = nil, selected = {})
+    # @rbs compact: bool
+    def self.sections(buf, defer_code = false, keep_code = false, artifact = nil, selected = {}, compact: false)
       sections = [] #: Array[Section]
       context = InitializerContext.new
       previous = 0
@@ -884,7 +885,7 @@ module Wardite
             code_section_data = if artifact && buf.is_a?(File)
               artifact.code_section(buf, fetch_uleb128(buf), context.types)
             else
-              code_section(buf, defer_code, keep_code, context.types)
+              code_section(buf, defer_code, keep_code, context.types, compact: compact)
             end
             code_section_data.initializer_functions.concat(context.declared_functions)
             code_section_data
@@ -1260,10 +1261,11 @@ module Wardite
     # @rbs keep_code: bool
     # @rbs return: CodeSection
     # @rbs types: TypeSection
-    def self.code_section(buf, defer_code = false, keep_code = false, types = TypeSection.new)
+    # @rbs compact: bool
+    def self.code_section(buf, defer_code = false, keep_code = false, types = TypeSection.new, compact: false)
       size = fetch_uleb128(buf)
       bytes = assert_read(buf, size)
-      section = decode_code_section(bytes, defer_code, types, compact: keep_code)
+      section = decode_code_section(bytes, defer_code, types, compact: compact)
       section.source_bytes = bytes.freeze if keep_code
       section
     end
