@@ -1,0 +1,33 @@
+# Generated from lib/wardite/efflorescence/temporary_slots.rb with RBS::Inline
+
+module Wardite
+  module Efflorescence
+    module Passes
+      # Give single-definition numeric temporaries in a straight-line block
+      # the same slot when their live intervals do not overlap. A source and
+      # destination of the same instruction are deliberately kept distinct.
+      class TemporarySlots
+        MIN_SLOTS: ::Integer
+
+        UNSEEN: ::Integer
+
+        PINNED: ::Integer
+
+        # @rbs function: Function
+        # @rbs return: void
+        def self.run: (Function function) -> void
+
+        # @rbs leaders: Array[bool]
+        # @rbs target: Integer
+        # @rbs return: void
+        def self.mark_target: (Array[bool] leaders, Integer target) -> void
+
+        # @rbs function: Function
+        # @rbs last: Array[Integer]
+        # @rbs leaders: Array[bool]
+        # @rbs return: void
+        def self.assign: (Function function, Array[Integer] last, Array[bool] leaders) -> void
+      end
+    end
+  end
+end

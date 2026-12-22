@@ -88,6 +88,11 @@ environment. The experimental pass has its own MIR2 cache key.
 
 For repeated i64 byte-table checks that share a branch target, `exit_copy`
 moves constant assignments onto the taken edges. It is enabled by default.
+The default `reuse` pass shares same-type temporary registers with disjoint
+lifetimes in functions with at least 256 non-local slots. It skips exception
+handling and preserves parameters, locals and constants. Use
+`--mir-disable reuse` to keep only unused-slot removal, or
+`--mir-disable compact` to disable both.
 The experimental `fold`, `cfg`, `dce`, and `licm` passes can be enabled
 independently with `--mir-enable NAME`. Each combination has its own MIR2 key.
 See [ADR 0028](docs/adr/0028-efflorescence-reduce-executed-instructions.md).
