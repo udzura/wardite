@@ -4,7 +4,7 @@
 module Wardite
   module Efflorescence
     class Configuration
-      FEATURES = %i[copy immediate branch superinstruction inline compact cse frames fold cfg dce exit_copy licm].freeze
+      FEATURES = %i[copy immediate branch superinstruction inline compact cse frames fold cfg dce exit_copy licm reuse].freeze
       attr_reader :disabled #: Array[Symbol]
 
       # @rbs disabled: Array[Symbol]
@@ -870,7 +870,10 @@ module Wardite
         Passes::DeadCode.new.run(function) if @configuration.enabled?(:dce)
         Passes::ExitCopies.new.run(function) if @configuration.enabled?(:exit_copy)
         Passes::LoopInvariants.new.run(function) if @configuration.enabled?(:licm)
-        function.compact_registers! if @configuration.enabled?(:compact)
+        if @configuration.enabled?(:compact)
+          Passes::TemporarySlots.run(function) if @configuration.enabled?(:reuse)
+          function.compact_registers!
+        end
       end
 
       # @rbs function: Wardite::Efflorescence::Function
