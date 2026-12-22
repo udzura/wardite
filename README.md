@@ -319,7 +319,7 @@ and use `require "wardite"` in your Ruby entry point.
 
 ```toml
 [dependencies]
-wardite = { git = "https://github.com/udzura/wardite.git", ref = "v1.5.0-rc1" }
+wardite = { git = "https://github.com/udzura/wardite.git", ref = "v1.5.0-rc2" }
 ```
 
 A `spin.toml` application is also available under [`spinel/`](spinel/README.md),

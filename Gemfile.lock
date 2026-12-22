@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    wardite (1.5.0.pre.rc1)
+    wardite (1.5.0.pre.rc2)
 
 GEM
   remote: https://rubygems.org/
