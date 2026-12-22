@@ -94,8 +94,17 @@ class EfflorescenceLazyPreparationTest < Test::Unit::TestCase
     assert_same packed, fn.instance_variable_get(:@packed_instructions)
     assert_equal original, fn.copy.instructions.map(&:operands)
     assert_equal 42, vm.call_unboxed("run", [3])
-    assert_nil fn.instance_variable_get(:@packed_instructions)
+    optimized = fn.instance_variable_get(:@packed_instructions)
+    assert_not_nil optimized
+    assert_not_same packed, optimized
+    assert_nil fn.instance_variable_get(:@instructions)
+    assert_equal 42, vm.call_unboxed("run", [7])
+    assert_same optimized, fn.instance_variable_get(:@packed_instructions)
     assert_equal MIRGenerationDigest.ir(load_vm(wasm, mir_cache_eager: true).ir), MIRGenerationDigest.ir(vm.ir)
+    assert_nil fn.instance_variable_get(:@packed_instructions)
+    assert_same fn.instructions, fn.instructions
+    fn.instructions.clear
+    assert_equal 42, vm.call_unboxed("run", [0])
   end
 
   test "a failed finish preserves the original function and permits retry" do

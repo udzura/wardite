@@ -930,9 +930,9 @@ module Wardite
         @dynamic_sites ||= [] #: Array[Wardite::Efflorescence::DynamicCallSite]
       end
 
-      # Pending functions need the exact semantic MIR, including variable-length
-      # calls and br_table targets, but no per-instruction objects until a pass
-      # starts editing them. This private buffer is independent of MIR2.
+      # Keep exact MIR between passes and after lowering, including variable-
+      # length calls and br_table targets. This private buffer is independent
+      # of the executable bytecode and the MIR2 format.
       # @rbs return: void
       def pack_instructions!
         source = @instructions
@@ -1222,6 +1222,9 @@ module Wardite
       # @rbs return: void
       def install_prepared(body)
         replace_instructions(body.instructions)
+        # Execution reads bytecode. Rebuild the mutable optimized view only
+        # when an inspection client asks for it.
+        pack_instructions!
         @register_types = body.register_types
         @initial_registers = body.initial_registers
         @constant_registers = body.constant_registers
