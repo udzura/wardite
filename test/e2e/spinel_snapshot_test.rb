@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "test_helper"
+require_relative "../support/test_helper"
 require "tmpdir"
 require_relative "../support/snapshot_fixture"
 

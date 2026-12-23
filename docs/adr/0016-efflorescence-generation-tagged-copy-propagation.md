@@ -130,7 +130,7 @@ AnalysisとRewriteは既存のままなので、optimizer全体や他のcopy sub
 
 ## テスト設計
 
-[optimizer](../../test/efflorescence_optimizer_test.rb) と [inlining](../../test/efflorescence_inlining_test.rb) を拡張する。旧propagateをtest/supportの参照実装として保存し、同じ入力MIRの独立コピーへ新旧を適用する。本番には旧方式のCLI flagを追加しない。
+[optimizer](../../test/cruby/efflorescence_optimizer_test.rb) と [inlining](../../test/cruby/efflorescence_inlining_test.rb) を拡張する。旧propagateをtest/supportの参照実装として保存し、同じ入力MIRの独立コピーへ新旧を適用する。本番には旧方式のCLI flagを追加しない。
 
 1. 上記の各alias連鎖・root上書き・alias先ではないregisterの上書き・self COPY・COPYのsource/destination重複を、書き換え後の全operandまで比較する。
 2. `ADD r1,r1,r2` のような同一命令内read/write、同じsourceを2回読む命令、readなしのwrite、destinationなしのRETURN/branch、void/direct CALLと多引数CALL。

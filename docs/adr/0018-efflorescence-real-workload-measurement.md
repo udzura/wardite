@@ -94,7 +94,7 @@ ADR 0019〜0022の調査では、CRubyで `mir_profile: true` を指定してロ
 ### Wardite
 
 - `start_wasi` で、`--mir-profile` のときに `Metrics#report` を出す。`_start` が戻ったときと、`proc_exit` で終了するときの両方で出す。
-- opcodeごとの回数を出すメソッドを `Metrics` に足し、CLIは `report` に続けてその結果を出す。`report` の1行目の形式は変えない。`dispatches=` で始まる行を、テスト（[efflorescence_mir_cache_test.rb](../../test/efflorescence_mir_cache_test.rb) など）が読んでいる。
+- opcodeごとの回数を出すメソッドを `Metrics` に足し、CLIは `report` に続けてその結果を出す。`report` の1行目の形式は変えない。`dispatches=` で始まる行を、テスト（[efflorescence_mir_cache_test.rb](../../test/cruby/efflorescence_mir_cache_test.rb) など）が読んでいる。
 
 Efflorescenceの `proc_exit` は `exit` を呼ぶ（[wasi.rb](../../lib/wardite/efflorescence/wasi.rb#L47)）。CRubyの `exit` は `SystemExit` を送出するので、`ensure` で出力できる。Spinelの `exit` が `ensure` を通るかを確かめる。通らない場合は、`proc_exit` で `exit` を呼ぶ前に出力する。
 

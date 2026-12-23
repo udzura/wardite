@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-require "test_helper"
+require_relative "../support/test_helper"
 
 class WarditeE2EBasicTest < Test::Unit::TestCase
   test "add(i32, i32)" do

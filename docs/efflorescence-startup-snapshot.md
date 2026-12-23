@@ -23,7 +23,7 @@ WARDITE_TRACE=1 build/wardite --new-engine --mir-cache "$HOME/.cache/wardite" \
 
 ## 検証
 
-- [efflorescence_snapshot_test.rb](../test/efflorescence_snapshot_test.rb) と [spinel_snapshot_test.rb](../test/e2e/spinel_snapshot_test.rb)：入れ子のフレーム、例外ハンドラ、`memory.grow`、i32とi64のglobal、`random_get` の後に、直接呼び出しと `call_indirect` のそれぞれでチェックポイントに入るWASIコマンドで、保存した実行と復元した実行の出力と終了コードが一致する。引数ごとに別のファイルになること、ペイロードを壊したファイルで通常の起動に戻り保存し直すこと、`--mir-cache` なしの指定を拒否することも確かめる。
+- [efflorescence_snapshot_test.rb](../test/cruby/efflorescence_snapshot_test.rb) と [spinel_snapshot_test.rb](../test/e2e/spinel_snapshot_test.rb)：入れ子のフレーム、例外ハンドラ、`memory.grow`、i32とi64のglobal、`random_get` の後に、直接呼び出しと `call_indirect` のそれぞれでチェックポイントに入るWASIコマンドで、保存した実行と復元した実行の出力と終了コードが一致する。引数ごとに別のファイルになること、ペイロードを壊したファイルで通常の起動に戻り保存し直すこと、`--mir-cache` なしの指定を拒否することも確かめる。
 - [verify_ruby_wasm.rb](../scripts/verify_ruby_wasm.rb) に `WARDITE_VERIFY_SNAPSHOT=1` を追加した。Ruby 4.0.9のWasmの `-e`、`require_relative`、`exit 7` の3ケースで、CRuby版とSpinel版それぞれの保存する実行と復元する実行がWasmtimeと一致した。
 - CRubyのtest（281件）・型チェック、Spinelの回帰試験（82件）が通った。Wasmtimeを参照する `rake parity` は、手元のWasmtime 28.0.0が `-W exceptions` に対応していないため実行できなかった。CRubyとSpinelの間のparityは、`rake test` と `make spinel-test` に含まれるparity試験で確認した。
 

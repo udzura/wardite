@@ -125,7 +125,7 @@ summary検査ではlocalのexnref拒否、stack engineのEH拒否、blocksのtyp
 | C | File/StringIO、byte 0、EOF、u32上限・超過、i64最小最大・10byte・padding・continuation、s33、float NaN payload、0xfc、memarg、catch header、構造化制御。decoded tuple/Blockを旧実装と値比較 |
 | D | eager/deferred/cache hit/inspection、stack/Efflorescence、body=での置換、getterで取得した配列やBlockの変更後の再検査。不正block indexとEHを注入してもsummary経由で検査を回避しない |
 
-既存の [register initialization](../../test/efflorescence_register_initialization_test.rb)、[loader](../../test/efflorescence_m1_loader_test.rb)、[LEB128](../../test/leb128_test.rb)、[MIR cache](../../test/efflorescence_mir_cache_test.rb) を拡張する。追加のplain CFG/read APIテストは `test/efflorescence_register_validation_test.rb`（新規）へ集める。旧validatorとの比較実装はtest/support限定に置き、本番CLIへ選択肢を増やさない。
+既存の [register initialization](../../test/cruby/efflorescence_register_initialization_test.rb)、[loader](../../test/cruby/efflorescence_m1_loader_test.rb)、[LEB128](../../test/cruby/leb128_test.rb)、[MIR cache](../../test/cruby/efflorescence_mir_cache_test.rb) を拡張する。追加のplain CFG/read APIテストは `test/cruby/efflorescence_register_validation_test.rb`（新規）へ集める。旧validatorとの比較実装はtest/support限定に置き、本番CLIへ選択肢を増やさない。
 
 性能の合格条件は共通文書に加えて、B後に大入力の検証割り当てと検証timeが減ること、C/D後にデコード＋feature確認の合計timeとデコード割り当てが減ること。Dの評価でデコードへ移動した費用を省いてfeature時間だけ比較しない。EH関数のtime/RSSも計測し、Aの共有変更による退行がないことを確認する。パーサーを触るためstack VMの回帰も必須。
 

@@ -80,7 +80,7 @@ i64のレジスタは、Wasmのビット列を2の補数として読んだ符号
 ## 検証
 
 - 対象の各命令について、`I64Arithmetic.calculate` との一致を単体テストで確かめる。値は `0`、`±1`、`MIN`、`MAX`、`MIN + 1`、`MAX - 1`、`±2**31`、`2**32 - 1` を含め、シフトと回転は0〜63の全シフト量と、64以上のシフト量を使う。CRubyと、Spinelのテスト（[test/spinel/efflorescence_m4.rb](../../test/spinel/efflorescence_m4.rb)）の両方で実行する。
-- 既存の [efflorescence_m4_test.rb](../../test/efflorescence_m4_test.rb) と `bundle exec rake parity` を通す。
+- 既存の [efflorescence_m4_test.rb](../../test/cruby/efflorescence_m4_test.rb) と `bundle exec rake parity` を通す。
 - wardite-benchesの `splitmix64`、`monte_carlo_pi`、`base64_codec`、`png_grayscale` の結果がWasmtimeと一致することを確かめる。
 - `bundle exec rake test`、`bundle exec rake check`、`make spinel-test RUBY="bundle exec ruby"` を実行する。
 

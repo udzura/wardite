@@ -58,7 +58,7 @@ Spinel `01a5d1bea` の通常のインラインloadは、所有バッファの `d
 
 ## 検証
 
-[メモリ](../../test/efflorescence_m2_memory_test.rb)、[grow](../../test/efflorescence_m2_grow_test.rb)、[Spinelのメモリ](../../test/spinel/efflorescence_m2_memory.rb)と[grow](../../test/spinel/efflorescence_m2_grow.rb)の既存fixtureを使う。次のケースが不足していれば追加する。
+[メモリ](../../test/cruby/efflorescence_m2_memory_test.rb)、[grow](../../test/cruby/efflorescence_m2_grow_test.rb)、[Spinelのメモリ](../../test/spinel/efflorescence_m2_memory.rb)と[grow](../../test/spinel/efflorescence_m2_grow.rb)の既存fixtureを使う。次のケースが不足していれば追加する。
 
 | ケース | 確認する内容 |
 |---|---|
