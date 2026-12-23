@@ -161,6 +161,10 @@ snapshots require standard WASI callbacks. For each module name, explicit
 then automatic WASI. `enable_wasi: false` disables automatic binding.
 Validation and WMIR compilation skip the host callback.
 
+[ADR 0032](docs/adr/0032-bounded-wasm-embedding.md) proposes per-invocation
+fuel, memory and table limits, and explicit host permissions for embedded
+Wasm. These controls are still under discussion.
+
 On a cold load, native Spinel translates modules with at least 32 defined
 functions using up to eight workers, including the calling thread. Smaller
 modules and CRuby use one worker by default. Set `WARDITE_MIR_WORKERS=1`
