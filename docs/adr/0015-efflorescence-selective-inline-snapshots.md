@@ -118,7 +118,7 @@ benchmark/test限定で次を数える。本番プロファイル機構やキャ
 
 ## テスト
 
-[inlining](../../test/efflorescence_inlining_test.rb)、[optimizer](../../test/efflorescence_optimizer_test.rb)、[MIR cache](../../test/efflorescence_mir_cache_test.rb)を拡張する。
+[inlining](../../test/cruby/efflorescence_inlining_test.rb)、[optimizer](../../test/cruby/efflorescence_optimizer_test.rb)、[MIR cache](../../test/cruby/efflorescence_mir_cache_test.rb)を拡張する。
 
 | ケース | 確認する内容 |
 |---|---|

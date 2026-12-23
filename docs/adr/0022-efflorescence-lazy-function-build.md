@@ -91,7 +91,7 @@ eagerの実装と同じbytecodeを作る。起動スナップショットは、�
 
 ## 守る契約
 
-- Wasmの検証はロード時に行う：不正な関数と、Efflorescenceが対応していない命令は、呼ばれない関数にあってもロード時に拒否する（[efflorescence-ja.md](../efflorescence-ja.md)）。この振る舞いを固定している既存のテストはそのまま通す。例は [efflorescence_m1_loader_test.rb](../../test/efflorescence_m1_loader_test.rb) と [efflorescence_m4_test.rb](../../test/efflorescence_m4_test.rb)。
+- Wasmの検証はロード時に行う：不正な関数と、Efflorescenceが対応していない命令は、呼ばれない関数にあってもロード時に拒否する（[efflorescence-ja.md](../efflorescence-ja.md)）。この振る舞いを固定している既存のテストはそのまま通す。例は [efflorescence_m1_loader_test.rb](../../test/cruby/efflorescence_m1_loader_test.rb) と [efflorescence_m4_test.rb](../../test/cruby/efflorescence_m4_test.rb)。
 - bytecodeはeagerな実装と同じにする：MIR2キャッシュのフォーマットと `CODE_VERSION` は変えない。
 - RegisterValidationは省略しない。仕上げの時点で検証に失敗した場合は、Wardite自身の不具合として、今と同じ例外クラスで知らせる。変わるのは、この例外が起きる時点がロード時から初回の呼び出し時になることだけである。
 - 仕上げは関数ごとに1回だけ行う。ホストからの再入の途中で同じ関数が呼ばれても、二重に仕上げない。
@@ -99,7 +99,7 @@ eagerの実装と同じbytecodeを作る。起動スナップショットは、�
 
 ## 検証
 
-- eagerとlazyで、全関数のbytecode、side table、レジスタ数が一致することを確かめる。[efflorescence_mir_cache_test.rb](../../test/efflorescence_mir_cache_test.rb) のeagerと遅延復元の比較（Inliningを含む）と同じ形にする。fixtureには、wardite-benchesのWASIサンプルとruby.wasmを加える。
+- eagerとlazyで、全関数のbytecode、side table、レジスタ数が一致することを確かめる。[efflorescence_mir_cache_test.rb](../../test/cruby/efflorescence_mir_cache_test.rb) のeagerと遅延復元の比較（Inliningを含む）と同じ形にする。fixtureには、wardite-benchesのWASIサンプルとruby.wasmを加える。
 - 呼び出しの経路ごとに、初回で仕上がることを確かめる。経路は `CALL`、`CALL_INDIRECT`、公開関数、start関数、ホストからの再入、スナップショットからの再開である。
 - 仕上げの途中で例外が出たときに、半端な関数が残らないことを確かめる。
 - `bundle exec rake test`、`bundle exec rake check`、`make spinel-test RUBY="bundle exec ruby"`、`bundle exec rake parity` を実行する。`WARDITE_VERIFY_MIR_CACHE_PARITY=1` でも実行する。

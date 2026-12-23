@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'test_helper'
+require_relative '../support/test_helper'
 require 'open3'
 require_relative '../support/efflorescence_helper'
 require_relative '../support/efflorescence_m1_cases'

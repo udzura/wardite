@@ -76,7 +76,7 @@ ADR 0002は「最適化の解禁やload/store fusionはM2の完成後、測定�
 
 `rake parity` は、最適化をすべて無効にした構成（`[:all]`）だけで188命令とEHを照合する（[run_efflorescence_manifest.rb](../../test/support/run_efflorescence_manifest.rb#L103)）。RegisterValidationが検査するのは型、定義前の読み出し、定数レジスタへの書き込みで、変換の前後で意味が同じかは見ない。
 
-既定の構成を含めて比較するテストもある。[efflorescence_parity_test.rb](../../test/efflorescence_parity_test.rb) と [spinel_parity_test.rb](../../test/e2e/spinel_parity_test.rb) は、既定、全無効、各パスを1つだけ無効にした構成で小さなfixtureを実行する。
+既定の構成を含めて比較するテストもある。[efflorescence_parity_test.rb](../../test/cruby/efflorescence_parity_test.rb) と [spinel_parity_test.rb](../../test/e2e/spinel_parity_test.rb) は、既定、全無効、各パスを1つだけ無効にした構成で小さなfixtureを実行する。
 
 ## パスごとの扱い
 
@@ -108,9 +108,9 @@ ImmediateSpecialization、BranchFusion、Superinstructionsがi64・float・メ�
 
 除外を固定している次のテストは、段階3以降で書き換える。最適化しないことの確認から、構成の間で結果が同じことの確認に変える。
 
-- [efflorescence_m2_globals_test.rb](../../test/efflorescence_m2_globals_test.rb#L44)
-- [efflorescence_m2_integration_test.rb](../../test/efflorescence_m2_integration_test.rb#L42)
-- [efflorescence_m1_test.rb](../../test/efflorescence_m1_test.rb#L162)（`uses_eh` だけを見るので、このADRの範囲では変わらない）
+- [efflorescence_m2_globals_test.rb](../../test/cruby/efflorescence_m2_globals_test.rb#L44)
+- [efflorescence_m2_integration_test.rb](../../test/cruby/efflorescence_m2_integration_test.rb#L42)
+- [efflorescence_m1_test.rb](../../test/cruby/efflorescence_m1_test.rb#L162)（`uses_eh` だけを見るので、このADRの範囲では変わらない）
 
 ## 守る契約
 
@@ -121,7 +121,7 @@ ImmediateSpecialization、BranchFusion、Superinstructionsがi64・float・メ�
 
 ## 検証
 
-- 段階1の単体テストに加え、既存の構成マトリクスのテスト（[efflorescence_parity_test.rb](../../test/efflorescence_parity_test.rb) など）を各段階で通す。
+- 段階1の単体テストに加え、既存の構成マトリクスのテスト（[efflorescence_parity_test.rb](../../test/cruby/efflorescence_parity_test.rb) など）を各段階で通す。
 - `bundle exec rake test`、`bundle exec rake check`、`make spinel-test RUBY="bundle exec ruby"`、既定の構成を加えた `bundle exec rake parity` を実行する。
 - wardite-benchesの全サンプルの出力が、Wasmtimeとバイト単位またはビット単位で一致することを `script/compare` で確かめる。
 - 大きな実プログラムとしてruby.wasmを、既定と `--mir-disable all` で実行し、出力が一致することを確かめる。[ADR 0008](0008-efflorescence-ruby-wasm-phase2.md) の検証ケースを使う。

@@ -271,9 +271,16 @@ baseline and three additional EH opcodes on CRuby and Spinel. Run
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `bundle exec rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+Run `bin/setup` to install dependencies and `bin/console` for an interactive prompt.
 
-Additionaly, you can run `bundle exec rake check` to generate rbs files from annotations and run `steep check`.
+- `bundle exec rake test` runs Test::Unit on CRuby. Put unit tests in
+  `test/cruby/` and end-to-end tests in `test/e2e/`, with names ending in `_test.rb`.
+- `spin test` compiles each `test/*.rb` file as a standalone Spinel program.
+  Keep helpers in `test/support/`. The package smoke test loads `wardite`,
+  runs `test/add.wasm` and checks the output against `test/wardite_smoke.rb.expected`.
+- `make spinel-test` builds the native CLI and runs `test/e2e/spinel*_test.rb`
+  against it.
+- `bundle exec rake check` generates RBS files from annotations and runs `steep check`.
 
 ### Official WebAssembly instruction tests
 
