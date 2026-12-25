@@ -803,6 +803,25 @@ module Wardite
       # @rbs return: Array[Integer]
       def bytecode: () -> Array[Integer]
 
+      # Read the backing fields directly. The public accessors allocate empty
+      # tables or expand packed instructions, even for unprepared functions.
+      # @rbs return: Integer
+      def bytecode_words: () -> Integer
+
+      # A packed instruction starts with its length. The expanded form has
+      # one reference in the outer array instead.
+      # @rbs return: Integer
+      def instruction_words: () -> Integer
+
+      # Count occupied array slots, including nested operand vectors. Never
+      # follow a call to another function (which may be recursive).
+      # @rbs return: Integer
+      def metadata_words: () -> Integer
+
+      # @rbs descriptors: Array[HandlerDescriptor]?
+      # @rbs return: Integer
+      def handler_words: (Array[HandlerDescriptor]? descriptors) -> Integer
+
       # @rbs return: Integer
       def register_count: () -> Integer
 

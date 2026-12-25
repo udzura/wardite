@@ -57,6 +57,13 @@ module Wardite
       # @rbs return: void
       def prepare_all: () -> void
 
+      # Logical payload sizes for this runtime. Inspecting @ir directly keeps
+      # lazy preparation, cache restoration and inspection views untouched.
+      MIR_WORD_BYTES: ::Integer
+
+      # @rbs return: Hash[Symbol, Integer]
+      def memory_stats: () -> Hash[Symbol, Integer]
+
       # Build both inspection views on first access. Execution keeps its own IR.
       # @rbs return: Wardite::Efflorescence::IR
       def semantic_ir: () -> Wardite::Efflorescence::IR
