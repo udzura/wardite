@@ -130,6 +130,41 @@ module Wardite
         @ir.functions.each { |function| preparer.prepare(function) } if preparer
       end
 
+      # Logical payload sizes for this runtime. Inspecting @ir directly keeps
+      # lazy preparation, cache restoration and inspection views untouched.
+      MIR_WORD_BYTES = 8
+
+      # @rbs return: Hash[Symbol, Integer]
+      def memory_stats
+        linear = 0
+        seen = {} #: Hash[Integer, bool]
+        @instance.store.memories.each do |memory|
+          next if seen[memory.object_id]
+          seen[memory.object_id] = true
+          linear += memory.bytesize
+        end
+
+        prepared = 0
+        bytecode = 0
+        instructions = 0
+        metadata = 0
+        @ir.functions.each do |function|
+          words = function.bytecode_words
+          prepared += 1 if words > 0 && !function.cache_pending
+          bytecode += words
+          instructions += function.instruction_words
+          metadata += function.metadata_words
+        end
+        {
+          linear_memory_bytes: linear,
+          prepared_functions: prepared,
+          pending_functions: @ir.functions.size - prepared,
+          mir_bytecode_bytes: bytecode * MIR_WORD_BYTES,
+          mir_instruction_bytes: instructions * MIR_WORD_BYTES,
+          mir_metadata_bytes: metadata * MIR_WORD_BYTES
+        }
+      end
+
       # Build both inspection views on first access. Execution keeps its own IR.
       # @rbs return: Wardite::Efflorescence::IR
       def semantic_ir

@@ -81,6 +81,8 @@ Use `--mir-enable NAME` and `--mir-disable NAME` to select individual optimizati
 Both options are repeatable and accept `all`. An explicit disable takes precedence.
 Use `--mir-dump` to inspect MIR and `--mir-profile` for counters.
 See [Phase 2](docs/efflorescence-phase2.md) ([日本語](docs/efflorescence-phase2-ja.md)).
+For a per-instance breakdown of linear memory and MIR, call
+[`instance.runtime.memory_stats`](docs/memory-stats.md). Sampling preserves lazy loading.
 
 Pass `--mir-enable cse` or set `WARDITE_MIR_CSE=1` to try block-local common subexpression elimination
 for integer operations. Use `--mir-disable cse` to turn it off in the same

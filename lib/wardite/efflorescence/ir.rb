@@ -992,6 +992,53 @@ module Wardite
         @bytecode ||= [] #: Array[Integer]
       end
 
+      # Read the backing fields directly. The public accessors allocate empty
+      # tables or expand packed instructions, even for unprepared functions.
+      # @rbs return: Integer
+      def bytecode_words
+        @bytecode&.size || 0
+      end
+
+      # A packed instruction starts with its length. The expanded form has
+      # one reference in the outer array instead.
+      # @rbs return: Integer
+      def instruction_words
+        packed = @packed_instructions
+        return packed.size if packed
+        words = 0
+        @instructions&.each { |insn| words += 1 + insn.size }
+        words
+      end
+
+      # Count occupied array slots, including nested operand vectors. Never
+      # follow a call to another function (which may be recursive).
+      # @rbs return: Integer
+      def metadata_words
+        words = @parameter_types.size + @result_types.size + @register_types.size + @initial_registers.size
+        words += (@constant_registers&.size || 0) + (@jump_targets&.size || 0) + (@indexed_accesses&.size || 0)
+        call_site_count.times { |i| words += 1 + call_site(i).arguments.size }
+        @dynamic_sites&.each do |site|
+          words += 1 + site.arguments.size + site.parameter_types.size + site.result_types.size
+        end
+        @atomic_sites&.each { |site| words += 1 + site.sources.size }
+        @memory_sites&.each { |site| words += 1 + site.sources.size }
+        @table_sites&.each { |site| words += 1 + site.table_operands.size }
+        @throw_sites&.each { |site| words += 1 + site.payload_registers.size }
+        words + handler_words(@handlers) + handler_words(@flat_handlers)
+      end
+
+      # @rbs descriptors: Array[HandlerDescriptor]?
+      # @rbs return: Integer
+      def handler_words(descriptors)
+        words = 0
+        descriptors&.each do |handler|
+          words += 1
+          handler.clauses.each { |clause| words += 1 + clause.payload_registers.size }
+        end
+        words
+      end
+      private :handler_words
+
       # @rbs return: Integer
       def register_count
         @initial_registers.size
