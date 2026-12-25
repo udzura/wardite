@@ -31,6 +31,11 @@ module Wardite
 
       def initialize: () -> untyped
 
+      # Count cached machine code once, independent of temporary RX mappings.
+      # Ineligible functions and cold lookup sites have no code.
+      # @rbs return: Integer
+      def code_bytes: () -> Integer
+
       # The first iteration runs in the VM. Replace only a taken backward
       # BR_IF so incoming branches and snapshots keep their original word PCs.
       # @rbs function: Function

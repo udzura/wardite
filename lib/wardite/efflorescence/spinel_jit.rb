@@ -94,6 +94,17 @@ module Wardite
         @lookup_sites = [] #: Array[LookupSite]
       end
 
+      # Count cached machine code once, independent of temporary RX mappings.
+      # Ineligible functions and cold lookup sites have no code.
+      # @rbs return: Integer
+      def code_bytes
+        bytes = 0
+        @entries.each_value { |code| bytes += code.bytesize if code }
+        @loops.each { |loop| bytes += loop.code.bytesize }
+        @lookup_sites.each { |site| bytes += site.code_bytes }
+        bytes
+      end
+
       # The first iteration runs in the VM. Replace only a taken backward
       # BR_IF so incoming branches and snapshots keep their original word PCs.
       # @rbs function: Function
