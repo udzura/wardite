@@ -170,6 +170,32 @@ module Wardite
         }
       end
 
+      LINKED_CODE_KEYS = %i[
+        prepared_functions pending_functions mir_bytecode_bytes
+        mir_instruction_bytes mir_metadata_bytes jit_code_bytes
+      ].freeze #: Array[Symbol]
+
+      # Generated modules often import the caller's table and memory. Visit
+      # only direct function references and count each foreign instance once.
+      # @rbs return: Hash[Symbol, Integer]
+      def linked_memory_stats
+        totals = {} #: Hash[Symbol, Integer]
+        LINKED_CODE_KEYS.each { |key| totals[key] = 0 }
+        seen = {} #: Hash[Integer, bool]
+        @instance.store.tables.each do |table|
+          table.refs.each do |ref|
+            next unless ref.is_a?(Wardite::FunctionReference)
+            owner = ref.instance
+            next if owner.equal?(@instance) || seen[owner.object_id]
+            seen[owner.object_id] = true
+            stats = owner.runtime.memory_stats
+            LINKED_CODE_KEYS.each { |key| totals[key] += stats.fetch(key) }
+          end
+        end
+        totals[:linked_instances] = seen.size
+        totals
+      end
+
       # Build both inspection views on first access. Execution keeps its own IR.
       # @rbs return: Wardite::Efflorescence::IR
       def semantic_ir
