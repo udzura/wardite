@@ -36,6 +36,7 @@ module Wardite
 
       # Identifies the module, the generated code, and the host build.
       attr_reader :key #: String
+      attr_reader :entry_bytes #: Integer
 
       # All records are little-endian. Vectors carry a nonnegative 32-bit element count.
       # A record count is bounded by the bytes still available to decode it.
@@ -49,6 +50,14 @@ module Wardite
           @bytes = bytes
           @offset = offset
           @limit = length ? offset + length : bytes.bytesize
+        end
+
+        # A WMIR record gets its own buffer. MIR2 readers use slices of the
+        # decoder's original payload by offset, without a second string.
+        # @rbs payload: String
+        # @rbs return: Integer
+        def extra_bytes(payload)
+          @bytes.equal?(payload) ? 0 : @bytes.bytesize
         end
 
         # @rbs length: Integer
@@ -244,6 +253,11 @@ module Wardite
         include Opcode
 
         attr_reader :functions #: Array[Function]
+
+        # @rbs return: Integer
+        def buffer_bytes
+          @payload.bytesize + @reader.extra_bytes(@payload)
+        end
 
         REGISTER_MASKS = Instruction::FIXED_REGISTER_MASKS #: Array[Integer]
 
@@ -715,6 +729,25 @@ module Wardite
         @verify = verify
         @eager = eager
         @decoder = nil #: Decoder?
+        @entry_bytes = 0
+      end
+
+      # Report retained strings even if the file was unlinked after loading.
+      # A WMIR artifact holds the directory after its decoder is released.
+      # @rbs return: Integer
+      def buffer_bytes
+        @decoder&.buffer_bytes || @artifact&.directory_bytes&.bytesize || 0
+      end
+
+      # @rbs return: Integer
+      def wmir_mapped_bytes
+        @artifact&.mapped_bytes || 0
+      end
+
+      # @rbs return: Integer
+      def wmir_record_bytes
+        artifact = @artifact
+        artifact ? artifact.payload_size - artifact.directory_bytes.bytesize : 0
       end
 
       # Restore against module declarations so a miss can decode and check the
@@ -733,6 +766,7 @@ module Wardite
         else
           @decoder = decoder
         end
+        @entry_bytes = @header.bytesize + INTEGRITY_SIZE + payload.bytesize unless artifact
         if ENV["WARDITE_TRACE"]
           $stderr.puts(artifact ? "WMIR mapped: #{@path}" : "MIR2 cache hit: #{@path}")
         end
@@ -801,6 +835,7 @@ module Wardite
         length = [payload.bytesize].pack("Q<")
         prefix = @header + length + MIRCache.sample_checksum(payload, length) + Digest::SHA256.digest(payload)
         MIRCache.publish(@directory, @path, prefix, payload)
+        @entry_bytes = prefix.bytesize + payload.bytesize
       rescue SystemCallError, IOError
         raise if @output
         # Cache I/O is optional once the normal build has succeeded.

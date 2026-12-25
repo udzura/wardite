@@ -26,6 +26,9 @@ module Wardite
 
       attr_reader enabled: Array[Symbol]
 
+      # @rbs return: Integer
+      def mapped_bytes: () -> Integer
+
       # @rbs file: File
       # @rbs verify: Symbol
       def initialize: (File file, Symbol verify) -> untyped

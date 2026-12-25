@@ -50,6 +50,8 @@ module Wardite
       # Identifies the module, the generated code, and the host build.
       attr_reader key: String
 
+      attr_reader entry_bytes: Integer
+
       # All records are little-endian. Vectors carry a nonnegative 32-bit element count.
       # A record count is bounded by the bytes still available to decode it.
       class Reader
@@ -59,6 +61,12 @@ module Wardite
         # @rbs offset: Integer
         # @rbs length: Integer?
         def initialize: (String bytes, ?offset: Integer, ?length: Integer?) -> untyped
+
+        # A WMIR record gets its own buffer. MIR2 readers use slices of the
+        # decoder's original payload by offset, without a second string.
+        # @rbs payload: String
+        # @rbs return: Integer
+        def extra_bytes: (String payload) -> Integer
 
         # @rbs length: Integer
         # @rbs return: String
@@ -122,6 +130,9 @@ module Wardite
         include Opcode
 
         attr_reader functions: Array[Function]
+
+        # @rbs return: Integer
+        def buffer_bytes: () -> Integer
 
         REGISTER_MASKS: Array[Integer]
 
@@ -205,6 +216,17 @@ module Wardite
       # @rbs artifact: MIRArtifact?
       # @rbs output: String?
       def initialize: (String directory, String wasm, Configuration configuration, ?verify: Symbol, ?eager: bool, ?artifact: MIRArtifact?, ?output: String?) -> untyped
+
+      # Report retained strings even if the file was unlinked after loading.
+      # A WMIR artifact holds the directory after its decoder is released.
+      # @rbs return: Integer
+      def buffer_bytes: () -> Integer
+
+      # @rbs return: Integer
+      def wmir_mapped_bytes: () -> Integer
+
+      # @rbs return: Integer
+      def wmir_record_bytes: () -> Integer
 
       # Restore against module declarations so a miss can decode and check the
       # Wasm bodies before Store initialization or any host lookup.
