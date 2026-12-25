@@ -64,6 +64,13 @@ module Wardite
       # @rbs return: Hash[Symbol, Integer]
       def memory_stats: () -> Hash[Symbol, Integer]
 
+      LINKED_CODE_KEYS: Array[Symbol]
+
+      # Generated modules often import the caller's table and memory. Visit
+      # only direct function references and count each foreign instance once.
+      # @rbs return: Hash[Symbol, Integer]
+      def linked_memory_stats: () -> Hash[Symbol, Integer]
+
       # Build both inspection views on first access. Execution keeps its own IR.
       # @rbs return: Wardite::Efflorescence::IR
       def semantic_ir: () -> Wardite::Efflorescence::IR

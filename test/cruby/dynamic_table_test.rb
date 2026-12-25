@@ -103,4 +103,39 @@ class DynamicTableTest < Test::Unit::TestCase
     @slot.restore
     assert_equal 7, @vm.call_unboxed("run", [0])
   end
+
+  test "linked code tracks active installations without counting aliases or the owner" do
+    empty = @vm.linked_memory_stats
+    assert_equal 0, empty.fetch(:linked_instances)
+    assert_equal 0, empty.fetch(:mir_bytecode_bytes)
+    assert_false empty.key?(:linear_memory_bytes)
+    install(2)
+    first = @table.refs[1]
+    stats = @vm.linked_memory_stats
+    assert_equal 1, stats.fetch(:linked_instances)
+    assert_equal 1, stats.fetch(:prepared_functions)
+    assert_operator stats.fetch(:mir_bytecode_bytes), :>, 0
+    assert_equal first.instance.runtime.memory_stats.fetch(:mir_bytecode_bytes), stats[:mir_bytecode_bytes]
+    @table.set(0, first.instance.function_reference("f"))
+    assert_equal stats, @vm.linked_memory_stats
+
+    install(3)
+    assert_equal 2, @vm.linked_memory_stats.fetch(:linked_instances)
+    assert_equal 2 * stats[:mir_bytecode_bytes], @vm.linked_memory_stats.fetch(:mir_bytecode_bytes)
+    @table.set(0, nil)
+    assert_equal stats, @vm.linked_memory_stats
+    @slot.restore
+    assert_equal empty, @vm.linked_memory_stats
+  end
+
+  test "cyclic tables do not cause recursive inspection or prepare an unused module" do
+    child = load_efflorescence('(module (table 1 funcref) (func (export "f") (result i32) i32.const 99))')
+    @slot.replace(child, "f")
+    child.store.tables.first.set(0, @owner.function_reference("run"))
+    assert_equal [0, 1], @vm.linked_memory_stats.values_at(:prepared_functions, :pending_functions)
+    assert_equal 1, child.runtime.linked_memory_stats.fetch(:linked_instances)
+    assert_equal 0, child.runtime.memory_stats.fetch(:mir_bytecode_bytes)
+    assert_equal 99, @vm.call_unboxed("run", [0])
+    assert_equal [1, 0], @vm.linked_memory_stats.values_at(:prepared_functions, :pending_functions)
+  end
 end
