@@ -32,6 +32,12 @@ module Wardite
           @page = 0
         end
 
+        # @rbs return: Integer
+        def code_bytes
+          loop = @loop
+          loop ? loop.code.bytesize : 0
+        end
+
         # @rbs frame: Frame
         # @rbs pc: Integer
         # @rbs memory: IO::Buffer

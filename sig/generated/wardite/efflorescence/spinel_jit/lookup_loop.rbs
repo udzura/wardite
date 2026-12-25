@@ -25,6 +25,9 @@ module Wardite
         # @rbs label: String
         def initialize: (String label) -> untyped
 
+        # @rbs return: Integer
+        def code_bytes: () -> Integer
+
         # @rbs frame: Frame
         # @rbs pc: Integer
         # @rbs memory: IO::Buffer

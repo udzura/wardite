@@ -165,7 +165,8 @@ module Wardite
           mir_cache_entry_bytes: @mir_cache&.entry_bytes || 0,
           mir_cache_buffer_bytes: @mir_cache&.buffer_bytes || 0,
           wmir_mapped_bytes: @mir_cache&.wmir_mapped_bytes || 0,
-          wmir_record_bytes: @mir_cache&.wmir_record_bytes || 0
+          wmir_record_bytes: @mir_cache&.wmir_record_bytes || 0,
+          jit_code_bytes: @jit&.code_bytes || 0
         }
       end
 

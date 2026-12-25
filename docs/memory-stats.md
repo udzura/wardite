@@ -46,3 +46,11 @@ leave zero decoder bytes. The entry size reflects the last successful I/O.
 Sampling never reopens the file, scans a cache directory or reads mapped
 records. Use OS tools for page residency. Keep file sizes, mapped ranges
 and in-memory copies separate when comparing snapshots.
+
+## Native code
+
+`jit_code_bytes` counts retained machine code for compiled functions, byte
+loops and hot lookup loops. It is zero on CRuby, with JIT disabled, or
+before any code has been generated. Repeated calls reuse the same bytes.
+Temporary executable mappings are released after execution and excluded
+from this count. Sampling never compiles code or maps an executable page.

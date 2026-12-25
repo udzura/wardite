@@ -16,6 +16,7 @@ class EfflorescenceMemoryStatsTest < Test::Unit::TestCase
     functions = vm.instance_variable_get(:@ir).functions
     packed = functions.map { |fn| fn.instance_variable_get(:@packed_instructions) }
     before = vm.memory_stats
+    assert_equal 0, before.fetch(:jit_code_bytes)
     assert_equal [0, 2, 0, 65536], before.values_at(:prepared_functions, :pending_functions,
                                                     :mir_bytecode_bytes, :linear_memory_bytes)
     assert_equal packed.sum(&:size) * 8, before[:mir_instruction_bytes]
@@ -28,6 +29,7 @@ class EfflorescenceMemoryStatsTest < Test::Unit::TestCase
 
     assert_equal 1, vm.call_unboxed(:grow, [])
     after = vm.memory_stats
+    assert_equal 0, after.fetch(:jit_code_bytes)
     assert_equal [1, 1, 131072], after.values_at(:prepared_functions, :pending_functions, :linear_memory_bytes)
     assert_equal functions.first.bytecode.size * 8, after[:mir_bytecode_bytes]
     assert_equal 2, before[:pending_functions]
