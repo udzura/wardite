@@ -161,7 +161,11 @@ module Wardite
           pending_functions: @ir.functions.size - prepared,
           mir_bytecode_bytes: bytecode * MIR_WORD_BYTES,
           mir_instruction_bytes: instructions * MIR_WORD_BYTES,
-          mir_metadata_bytes: metadata * MIR_WORD_BYTES
+          mir_metadata_bytes: metadata * MIR_WORD_BYTES,
+          mir_cache_entry_bytes: @mir_cache&.entry_bytes || 0,
+          mir_cache_buffer_bytes: @mir_cache&.buffer_bytes || 0,
+          wmir_mapped_bytes: @mir_cache&.wmir_mapped_bytes || 0,
+          wmir_record_bytes: @mir_cache&.wmir_record_bytes || 0
         }
       end
 

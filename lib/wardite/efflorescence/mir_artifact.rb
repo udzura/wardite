@@ -18,6 +18,11 @@ module Wardite
       attr_reader :directory_bytes #: String
       attr_reader :enabled #: Array[Symbol]
 
+      # @rbs return: Integer
+      def mapped_bytes
+        @map.size
+      end
+
       # @rbs file: File
       # @rbs verify: Symbol
       def initialize(file, verify)

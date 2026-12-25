@@ -65,4 +65,45 @@ class EfflorescenceMemoryStatsTest < Test::Unit::TestCase
     assert_equal 3 * 65536, stats[:linear_memory_bytes]
     assert_equal [0, 0, 0], stats.values_at(:pending_functions, :prepared_functions, :mir_metadata_bytes)
   end
+
+  test "MIR2 entry size and retained decoder bytes have different lifetimes" do
+    Dir.mktmpdir do |dir|
+      wasm = File.expand_path("../add.wasm", __dir__)
+      cold = Wardite.new(path: wasm, mir_cache: dir).runtime
+      path = Dir[File.join(dir, "*.mir2")].fetch(0)
+      size = File.size(path)
+      assert_equal [size, 0, 0], cold.memory_stats.values_at(:mir_cache_entry_bytes, :mir_cache_buffer_bytes, :wmir_mapped_bytes)
+      eager = Wardite.new(path: wasm, mir_cache: dir, mir_cache_eager: true).runtime
+      assert_equal [size, 0, 1], eager.memory_stats.values_at(:mir_cache_entry_bytes, :mir_cache_buffer_bytes, :prepared_functions)
+
+      lazy = Wardite.new(path: wasm, mir_cache: dir).runtime
+      File.unlink(path)
+      before = lazy.memory_stats
+      assert_equal [size, 1, 0], before.values_at(:mir_cache_entry_bytes, :pending_functions, :mir_bytecode_bytes)
+      assert_equal size - 120, before.fetch(:mir_cache_buffer_bytes)
+      assert_equal 42, lazy.call_unboxed(:add, [40, 2])
+      assert_equal before[:mir_cache_buffer_bytes], lazy.memory_stats[:mir_cache_buffer_bytes]
+      assert_equal cold.memory_stats[:mir_bytecode_bytes], lazy.memory_stats[:mir_bytecode_bytes]
+      lazy.mir_cache.restore_all
+      assert_equal 0, lazy.memory_stats[:mir_cache_buffer_bytes]
+    end
+  end
+
+  test "WMIR separates mapped records from the retained directory and last decoded record" do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "test.wmir")
+      Wardite.new(path: File.expand_path("../add.wasm", __dir__), emit_wmir: path)
+      vm = Wardite.new(path: path).runtime
+      size = File.size(path)
+      directory, payload = File.binread(path, 8, 24).unpack("V2")
+      File.unlink(path)
+      before = vm.memory_stats
+      assert_equal [size, payload - directory], before.values_at(:wmir_mapped_bytes, :wmir_record_bytes)
+      assert_equal [directory, 0, 1], before.values_at(:mir_cache_buffer_bytes, :mir_cache_entry_bytes, :pending_functions)
+      assert_equal 42, vm.call_unboxed(:add, [40, 2])
+      assert_equal [payload, 1], vm.memory_stats.values_at(:mir_cache_buffer_bytes, :prepared_functions)
+      vm.mir_cache.restore_all
+      assert_equal directory, vm.memory_stats[:mir_cache_buffer_bytes]
+    end
+  end
 end
