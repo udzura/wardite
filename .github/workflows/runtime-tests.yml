@@ -54,7 +54,7 @@ jobs:
       actions: read
       contents: read
     env:
-      SPINEL_REF: 2fd3bb6c2de760604359e48ec71d78b7be4b95f2
+      SPINEL_REF: 77dfbc2081cee73957a1446cab9279d935549f6a
     strategy:
       matrix:
         ruby:

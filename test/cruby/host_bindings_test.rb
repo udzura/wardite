@@ -66,6 +66,7 @@ class HostBindingsTest < Test::Unit::TestCase
           i32.const 0 i32.const 0 i32.const 0 i32.const 0 call $write))
     WAT
     assert_same wasi, instance.wasi
+    assert_equal 42, wasi.invoke(:fd_write, instance.store, *Array.new(4) { Wardite::I32.new(0) })
     assert_equal 42, instance.runtime.call_unboxed("run", [])
     assert_equal [41], exits
     assert_raise_message(/invalid WASI signature/) do

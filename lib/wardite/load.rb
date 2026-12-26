@@ -1192,6 +1192,7 @@ module Wardite
           g.mutable = mutable
           g.shared = false # always
           g.expression = expression
+          nil
         end
         dest.globals << global
       end
