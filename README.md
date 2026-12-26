@@ -359,7 +359,7 @@ exported memory.
 The build leaves inline RBS and Spinel's default integer overflow checks enabled.
 Wasm integer operations bound their intermediate values, so
 `--int-overflow=promote` is not required.
-CI and release builds pin [Spinel `2fd3bb6c2`](https://github.com/matz/spinel/commit/2fd3bb6c2de760604359e48ec71d78b7be4b95f2).
+CI and release builds pin [Spinel `77dfbc208`](https://github.com/matz/spinel/commit/77dfbc2081cee73957a1446cab9279d935549f6a).
 See the [build instructions and host memory API](docs/efflorescence-spinel-linear-memory.md).
 Override `SPINEL`, `SPINELFLAGS`, `BUILD_DIR`, or `RUBY` when needed.
 
