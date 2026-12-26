@@ -1588,10 +1588,11 @@ module Wardite
             address = registers.fetch(instructions.fetch(pc + 2))
             memory_access(Integer(access.memory)).store(address, Integer(access.offset), 1 << access.alignment, registers.fetch(a))
           when 62 # Opcode::MEMORY_SIZE
-            registers[a] = memory_access(instructions.fetch(pc + 3)).size
+            # Spinel can box page counts. Keep both writes in the integer register array.
+            registers[a] = Integer(memory_access(instructions.fetch(pc + 3)).size)
           when 63 # Opcode::MEMORY_GROW
             b = instructions.fetch(pc + 2)
-            registers[a] = memory_access(instructions.fetch(pc + 3)).grow(registers[b])
+            registers[a] = Integer(memory_access(instructions.fetch(pc + 3)).grow(registers[b]))
           when 220 # Opcode::ATOMIC
             atomic = frame.function.atomic_sites.fetch(instructions.fetch(pc + 2))
             # All shared accesses already take the memory lock, including

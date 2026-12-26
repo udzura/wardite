@@ -37,6 +37,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
       hot_opcodes = (0..opcodes::I64_GLOBAL_SET).to_a + (opcodes::F32_GLOBAL_GET...opcodes::NAMES.size).to_a
       assert_equal hot_opcodes, body.scan(/^\s*case (\d+)LL:$/).flatten.map(&:to_i).sort,
         "execute_flat should dispatch integer, control, global and fused opcodes through the literal switch"
+      assert_match(/sp_IntArray \* lv_registers\b/, body)
       assert_match(/sp_IntArray \* lv_global_bits\b/, body)
       (global_get + global_set).each do |opcode|
         branch = dispatch_case(body, opcode)
@@ -68,7 +69,9 @@ class WarditeSpinelTest < Test::Unit::TestCase
       end
 
       assert_match(/sp_PtrArray \* iv_memory_accesses;/, code)
-      memory_access = code[/^static [^\n]+sp_(?:Wardite__Efflorescence__)?VM_memory_access\([^;\n]*\) \{.*?(?=^static |\z)/m]
+      # Spinel can emit the implementation with an explicit GC roots argument
+      # followed by a wrapper that supplies the current roots.
+      memory_access = code[/^static [^\n]+sp_(?:0roots_)?(?:Wardite__Efflorescence__)?VM_memory_access\([^;\n]*\) \{.*?(?=^static |\z)/m]
       assert_not_nil memory_access
       # The checked _m variant guards a nil receiver and delegates to
       # the same typed pointer-array read in Spinel's sp_array.h.
