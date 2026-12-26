@@ -92,7 +92,8 @@ File.open(File.join(root, "build.lock"), "a") do |lock|
   host = File.join(root, native_macos ? "host-arm64-macos.#{macos}-#{SPINEL_REF}" : "host-#{SPINEL_REF}")
   unpack(archive, host)
   spinel = File.join(host, "bin", "spinel")
-  inputs = ["lib/libspinel_rt_mt.a", "packages/stringio/sp_stringio_mt.o"]
+  # Spinel's FileUtils links the user and group lookups from Etc.
+  inputs = ["lib/libspinel_rt_mt.a", "packages/stringio/sp_stringio_mt.o", "packages/etc/sp_etc_mt.o"]
   submake = [make, "-j#{jobs}", "NO_CCACHE=1"]
   make_env = {"MAKEFLAGS" => nil, "MFLAGS" => nil}
   native_env = {"MACOSX_DEPLOYMENT_TARGET" => macos, "CC" => "/usr/bin/clang"}
