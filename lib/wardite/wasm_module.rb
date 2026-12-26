@@ -17,7 +17,7 @@ module Wardite
     # @rbs args: Array[wasmValue]
     # @rbs return: wasmFuncReturn
     def invoke(fnname, store, *args)
-      self.__send__(fnname, store, args)
+      callable(fnname).call(store, args)
     end
 
     # @rbs fnname: Symbol
