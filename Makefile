@@ -16,7 +16,7 @@ spinel:
 	$(SPINEL) -I lib --strict-require $(SPINELFLAGS) exe/wardite -o $(BUILD_DIR)/wardite
 
 spinel-test: spinel
-	WARDITE_SPINEL_BIN="$(abspath $(BUILD_DIR)/wardite)" $(RUBY) -Ilib:test -e 'Dir["test/e2e/spinel*_test.rb"].each { |path| require_relative path }'
+	WARDITE_SPINEL_BIN="$(abspath $(BUILD_DIR)/wardite)" $(RUBY) -Ilib:test test/support/run_spinel.rb
 
 spinel-zig:
 	ZIG="$(ZIG)" $(RUBY) scripts/build_spinel_zig.rb "$(MAKE)" "$(BUILD_DIR)" "$(ZIG_GLIBC)" "$(ZIG_MACOS)" "$(ZIG_JOBS)" "$(SPINELFLAGS)" $(ZIG_TARGETS)

@@ -5,4 +5,7 @@ for arg do
     exec spinel "$@"
   fi
 done
+if [ -n "${WARDITE_CI_CC_JOBS:-}" ]; then
+  set -- "--jobs=$WARDITE_CI_CC_JOBS" "$@"
+fi
 exec spinel --incremental "$@"

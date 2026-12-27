@@ -37,6 +37,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M2 byte widths endpoint traps and unchanged memory on native API' do
     with_wasm(EfflorescenceM2Cases::MEMORY_WAT) do |file|
       Dir.mktmpdir do |dir|
@@ -51,6 +52,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M2 grow zeroing limits and subsequent calls on native API' do
     with_wasm(EfflorescenceM2Cases::GROW_WAT) do |file|
       Dir.mktmpdir do |dir|
@@ -78,6 +80,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M2 bulk overlap masks consumed segments and failed operations on native API' do
     with_wasm(EfflorescenceM2Cases::BULK_WAT) do |file|
       Dir.mktmpdir do |dir|
@@ -92,6 +95,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'scalar loads see memory grown by a host that can reenter the guest' do
     with_wasm(<<~WAT) do |file|
       (module (import "env" "grow" (func $grow (param i32)))
@@ -131,6 +135,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M2 start Store exports EH trap recovery and frame reuse on native API' do
     with_wasm(EfflorescenceM2Cases::INTEGRATION_WAT) do |file|
       Dir.mktmpdir do |dir|
@@ -145,6 +150,7 @@ class WarditeSpinelM2Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M2 foundation shared initialization and checked byte ranges on native API' do
     wat = '(module (memory 1) (data (i32.const 11) "\ff\c3\a9") (global i32 (i32.const 11)))'
     with_wasm(wat) do |file|

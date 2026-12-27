@@ -6,6 +6,8 @@ require_relative "../support/efflorescence_helper"
 class WarditeSpinelJITTest < Test::Unit::TestCase
   include EfflorescenceHelper
 
+  attribute :spinel_jit, true, keep: true
+
   test "function JIT executes inline_mix and falls back for unsupported MIR" do
     binary = ENV["WARDITE_SPINEL_BIN"]
     omit "Run bin/test-spinel-jit to test the native executable" unless binary

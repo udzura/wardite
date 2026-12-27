@@ -284,6 +284,68 @@ Run `bin/setup` to install dependencies and `bin/console` for an interactive pro
   against it.
 - `bundle exec rake check` generates RBS files from annotations and runs `steep check`.
 
+### Choosing a CI run
+
+Run these commands from the checkout with the bundle installed. Native runs
+also need Spinel, a C compiler and `wasm-tools`. The full run uses WABT
+(`wast2json`) for the official i32 suite.
+
+| Command | What it checks |
+| --- | --- |
+| `bin/ci quick` | Type checks and CRuby tests |
+| `bin/ci native` | Native CLI smoke tests, reusing the CLI when its build inputs match |
+| `bin/ci full` | Quick checks, `spin test`, official i32 tests and all native E2E tests supported on this host |
+| `bin/ci jit` | [Full JIT regression suite](#experimental-function-jit-on-macos-arm64) on Apple Silicon |
+
+Pull requests run the CRuby checks, `spin test` and the CLI smoke suite.
+This includes PRs targeting another feature branch. Mark tests that compile
+another program or inspect generated C with `attribute :spinel_compile, true`
+and Apple Silicon JIT tests with `attribute :spinel_jit, true`. The smoke
+suite runs other tests by default and fails on unexpected compiler calls.
+
+Pushes to main and manual runs always run the full Linux suite. The
+[runtime workflow](.github/workflows/runtime-tests.yml) also selects it for
+PRs changing the Spinel pin, release build script, package manifest,
+specs, worker programs or core loading, IR and VM code. PRs touching only
+`README.md`, `LICENSE` or `docs/adr/` run just the CRuby checks.
+
+#### Control local parallelism
+
+`bin/ci full` and `bin/ci jit` run native tests that compile separate
+programs in parallel. The default is six processes or the number of
+available CPUs, whichever is smaller. Use `--jobs 1` for the serial
+runner or reduce the limit to leave resources for other work.
+
+```sh
+bin/ci full --jobs 2
+bin/ci jit --jobs 4 --report
+```
+
+The limit applies to the native test stage. In parallel runs each Spinel
+build gets `floor(CPUs / jobs)` C compiler jobs, bounded to 1–16. Tests
+that share an executable can set the same group, for example
+`attribute :spinel_group, :m4_vectors`, to stay in one process.
+Each group must finish every selected test without omissions or failures
+before the suite can report success.
+
+#### Report a local result on a PR
+
+After pushing a trusted branch and opening a PR in `udzura/wardite`, run
+either command with GitHub CLI authenticated for commit status writes.
+
+```sh
+bin/ci full --report   # local/spinel-e2e
+bin/ci jit --report    # local/spinel-jit
+```
+
+Reporting requires a clean checkout at the PR head and both `spin` and
+`spinel` on PATH at the workflow's `SPINEL_REF`. Reported runs rebuild the CLI.
+The command posts a pending commit status, then a result for the original
+SHA with the platform and elapsed time. Success includes the final suite's
+test count. A new push needs a fresh result. No logs are uploaded. These
+optional, self-reported statuses appear in the PR merge box. Commands
+without `--report` do not post anything to GitHub.
+
 ### Official WebAssembly instruction tests
 
 Install Spinel and WABT (`wast2json`), then run:

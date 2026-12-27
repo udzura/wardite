@@ -11,6 +11,9 @@ class WarditeSpinelJITByteLoopTest < Test::Unit::TestCase
     omit "Run bin/test-spinel-jit on Apple Silicon" unless @binary && RUBY_PLATFORM.match?(/arm64-darwin/)
   end
 
+  attribute :spinel_jit, true, keep: true
+  attribute :spinel_group, :m4_vectors, keep: true
+
   test "checked byte-load loop uses current memory and resumes on an out-of-bounds load" do
     wat = <<~WAT
       (module
@@ -272,17 +275,13 @@ class WarditeSpinelJITByteLoopTest < Test::Unit::TestCase
     Dir.mktmpdir do |dir|
       wasm = File.join(dir, "loop.wasm")
       rows = File.join(dir, "rows.txt")
-      worker = File.join(dir, "worker")
       File.binwrite(wasm, compile_efflorescence_wat(wat))
       File.write(rows, vectors)
       vm = File.open(wasm, "rb") do |io|
         Wardite::BinaryLoader.load_from_buffer(io, enable_wasi: false, mir_cache_eager: true).runtime
       end
       code = vm.optimized_ir.functions.first.bytecode.each_slice(Wardite::Efflorescence::Lowerer::WIDTH).map(&:first)
-      root = File.expand_path("../..", __dir__)
-      output, status = Open3.capture2e(ENV.fetch("SPINEL", "spinel"), "--strict-require", "-O2",
-        "-I#{root}/lib", File.join(root, "test/spinel/efflorescence_m4_vectors.rb"), "-o", worker)
-      assert_predicate status, :success?, output
+      worker = EfflorescenceHelper.spinel_worker("efflorescence_m4_vectors")
       [false, true].each do |jit|
         env = {"WARDITE_MIR_JIT" => jit ? "1" : "0", "WARDITE_TRACE" => "1"}
         output, status = Open3.capture2e(env, worker, wasm, rows)

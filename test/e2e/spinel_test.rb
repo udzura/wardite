@@ -21,6 +21,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     branch
   end
 
+  attribute :spinel_compile, true
   test "Efflorescence opcode dispatch lowers to C switches" do
     Dir.mktmpdir("wardite-spinel-dispatch") do |dir|
       generated = File.join(dir, "wardite.c")
@@ -114,6 +115,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test "global values synchronize across host calls, traps and shared stores" do
     Dir.mktmpdir("wardite-global-sync") do |dir|
       source = File.join(ROOT, "test/support/efflorescence_global_sync.wat")
@@ -533,6 +535,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test "I32 normalization compiles without a global overflow mode" do
     Dir.mktmpdir("wardite-i32-normalization") do |dir|
       executable = File.join(dir, "normalize")
@@ -574,6 +577,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     assert_native_result(code, "rotl", [0x80000001, 32], -2147483647)
   end
 
+  attribute :spinel_compile, true
   test "I32 multiplication compiles without a global overflow mode" do
     Dir.mktmpdir("wardite-i32-multiply") do |dir|
       executable = File.join(dir, "multiply")
@@ -598,6 +602,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     WAT
   end
 
+  attribute :spinel_compile, true
   test "signed LEB128 compiles without a global overflow mode" do
     Dir.mktmpdir("wardite-sleb128") do |dir|
       executable = File.join(dir, "sleb128")
@@ -612,6 +617,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test "I64 normalization compiles without a global overflow mode" do
     Dir.mktmpdir("wardite-i64-normalization") do |dir|
       executable = File.join(dir, "normalize")
@@ -628,6 +634,7 @@ class WarditeSpinelTest < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test "floating-point truncation compiles without a global overflow mode" do
     Dir.mktmpdir("wardite-float-truncation") do |dir|
       executable = File.join(dir, "truncate")

@@ -24,4 +24,7 @@ echo "Checking native JIT execution and interpreter fallback"
 bundle exec ruby -Ilib:test test/e2e/spinel_jit_test.rb
 
 echo "Running all Wardite tests with the Spinel JIT enabled"
+if [ "${WARDITE_CI_JOBS:-1}" -gt 1 ]; then
+  exec bundle exec ruby -Ilib:test test/support/run_spinel.rb --all --jobs "$WARDITE_CI_JOBS"
+fi
 exec bundle exec rake test

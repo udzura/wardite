@@ -8,6 +8,8 @@ class WarditeSpinelM5Test < Test::Unit::TestCase
   include EfflorescenceHelper
   include EfflorescenceM5Cases
 
+  attribute :spinel_compile, true, keep: true
+
   test "mixed float host and indirect calls" do
     omit "Run make spinel-test to test the native executable" unless ENV["WARDITE_SPINEL_BIN"]
     Dir.mktmpdir("wardite-m5-host") do |dir|

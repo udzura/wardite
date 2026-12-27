@@ -116,6 +116,7 @@ class WarditeSpinelM1Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test 'M1 native API preserves errors and recovers on the same VM after pooled reference reuse' do
     wat = <<~WAT
       (module (tag $e (param i32))
