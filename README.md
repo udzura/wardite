@@ -309,6 +309,25 @@ PRs changing the Spinel pin, release build script, package manifest,
 specs, worker programs or core loading, IR and VM code. PRs touching only
 `README.md`, `LICENSE` or `docs/adr/` run just the CRuby checks.
 
+#### Control local parallelism
+
+`bin/ci full` and `bin/ci jit` run native tests that compile separate
+programs in parallel. The default is six processes or the number of
+available CPUs, whichever is smaller. Use `--jobs 1` for the serial
+runner or reduce the limit to leave resources for other work.
+
+```sh
+bin/ci full --jobs 2
+bin/ci jit --jobs 4 --report
+```
+
+The limit applies to the native test stage. In parallel runs each Spinel
+build gets `floor(CPUs / jobs)` C compiler jobs, bounded to 1–16. Tests
+that share an executable can set the same group, for example
+`attribute :spinel_group, :m4_vectors`, to stay in one process.
+Each group must finish every selected test without omissions or failures
+before the suite can report success.
+
 #### Report a local result on a PR
 
 After pushing a trusted branch and opening a PR in `udzura/wardite`, run

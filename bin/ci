@@ -2,7 +2,9 @@
 # frozen_string_literal: true
 
 require "digest"
+require "etc"
 require "fileutils"
+require "optparse"
 require "open3"
 require "yaml"
 
@@ -10,11 +12,14 @@ class LocalCI
   CONTEXT = {"full" => "local/spinel-e2e", "jit" => "local/spinel-jit"}.freeze
   REPO = "udzura/wardite"
   BUILD = "build/ci"
+  DEFAULT_JOBS = [Etc.nprocessors, 6].min
   COMPILER = File.expand_path("../.github/scripts/spinel-incremental", __dir__)
   class Failure < StandardError; end
 
-  def initialize(mode)
+  def initialize(mode, jobs: nil)
     @mode = mode
+    @jobs = jobs || DEFAULT_JOBS
+    raise "Expected a positive number of jobs" unless @jobs.positive?
   end
 
   def run
@@ -22,10 +27,14 @@ class LocalCI
     execute("bundle", "exec", "rake", "check", "test") if %w[quick full].include?(@mode)
     return if @mode == "quick"
 
+    ENV.delete("WARDITE_CI_CC_JOBS")
     ENV["SPINEL"] = COMPILER
     ENV["SPINEL_CACHE_DIR"] ||= File.expand_path("#{BUILD}/objects")
     ENV["BUILD_DIR"] = "#{BUILD}/#{@mode}"
-    return suite("bin/test-spinel-jit") if @mode == "jit"
+    if @mode == "jit"
+      ENV["WARDITE_CI_JOBS"] = @jobs.to_s
+      return suite("bin/test-spinel-jit")
+    end
     if @mode == "full"
       execute("spin", "test")
       execute("bundle", "exec", "rake", "spec[i32]")
@@ -37,6 +46,8 @@ class LocalCI
       # Catch any new worker that accidentally joins the smoke suite.
       ENV["SPINEL"] = "/usr/bin/false"
       args << "--attribute=!spinel_compile && !spinel_jit"
+    elsif @jobs > 1
+      args.push("--jobs", @jobs.to_s)
     elsif !RUBY_PLATFORM.match?(/arm64-darwin/)
       args << "--attribute=!spinel_jit"
     end
@@ -53,7 +64,7 @@ class LocalCI
       raise "Expected Spinel #{pin}, got #{version}" unless rev && pin.start_with?(rev)
     end
 
-    @platform = "#{RUBY_PLATFORM}, Spinel #{pin[0, 9]}"
+    @platform = "#{RUBY_PLATFORM}, Spinel #{pin[0, 9]}, jobs=#{@jobs}"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     state = "error"
     summary = "Interrupted or incomplete"
@@ -110,6 +121,10 @@ class LocalCI
     # The JIT runner first checks native execution, then runs the entire suite.
     counts = []
     execute(*cmd) do |line|
+      if (match = line.match(/^Parallel suite passed: ([0-9]+) tests, [0-9]+ assertions$/))
+        counts << match[1].to_i
+        next
+      end
       next unless line.match?(/^[0-9]+ tests, /)
 
       counts << line[/^([0-9]+) tests, [0-9]+ assertions, 0 failures, 0 errors, 0 pendings, 0 omissions,/, 1].to_i
@@ -150,14 +165,20 @@ if $PROGRAM_NAME == __FILE__
   Dir.chdir(File.expand_path("..", __dir__))
   $stdout.sync = true
   mode = ARGV.shift
-  report = ARGV == ["--report"]
-  unless (ARGV.empty? && %w[quick native full jit].include?(mode)) || (report && LocalCI::CONTEXT.key?(mode))
-    abort "Usage: bin/ci quick | native | full [--report] | jit [--report]"
+  options = OptionParser.new do |parser|
+    parser.banner = "Usage: bin/ci quick | native | full | jit [--jobs N] [--report]"
+    if LocalCI::CONTEXT.key?(mode)
+      parser.on("-j N", "--jobs N", Integer, "Concurrent native test processes (default #{LocalCI::DEFAULT_JOBS})")
+      parser.on("--report", "Post results to the current PR head")
+    end
   end
   Signal.trap("TERM") { raise Interrupt }
-  ci = LocalCI.new(mode)
   begin
-    report ? ci.report : ci.run
+    flags = {}
+    options.parse!(ARGV, into: flags)
+    abort options.to_s unless ARGV.empty? && %w[quick native full jit].include?(mode)
+    ci = LocalCI.new(mode, jobs: flags[:jobs])
+    flags[:report] ? ci.report : ci.run
   rescue StandardError => e
     abort e.message
   end

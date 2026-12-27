@@ -91,4 +91,58 @@ class LocalCITest < Test::Unit::TestCase
     assert_raise(LocalCI::Failure) { ci.report }
     assert_equal %w[state=pending state=failure], ci.states
   end
+
+  test "parallel reports use the total after the JIT preflight" do
+    ci = Runner.new("jit")
+    ci.output << "Parallel suite passed: 107 tests, 3590 assertions"
+    ci.report
+    assert_match(/107 tests passed/, ci.posts.last.last)
+    assert_raise_message(/positive/) { LocalCI.new("full", jobs: 0) }
+  end
+
+  test "parallel groups run once and keep shared builds in the same process" do
+    output, status = run_groups("pass")
+    assert_predicate status, :success?, output
+    assert_include output, "Parallel suite passed: 4 tests, 4 assertions"
+    assert_equal 1, output.lines.grep(/s  vectors$/).size
+  end
+
+  test "incomplete groups never report a passing suite" do
+    %w[omit fail exit].each do |mode|
+      output, status = run_groups(mode)
+      assert_not_predicate status, :success?, output
+      assert_include output, "Failed or incomplete group"
+      assert_not_include output, "Parallel suite passed"
+    end
+  end
+
+  private
+
+  def run_groups(mode)
+    script = <<~'RUBY'
+      require "test/unit"
+      require "parallel_spinel"
+      Test::Unit::AutoRunner.need_auto_run = false
+
+      class Sample < Test::Unit::TestCase
+        test("ordinary") { assert_equal Process.pid, Process.getpgrp }
+
+        attribute :spinel_compile, true
+        test "compilation" do
+          case ENV.fetch("SAMPLE_RESULT")
+          when "omit" then omit
+          when "fail" then flunk
+          when "exit" then exit! 0
+          else assert true
+          end
+        end
+
+        attribute :spinel_group, :vectors, keep: true
+        test("a") { assert true }
+        test("b") { assert true }
+      end
+      ParallelSpinel.new(2).run
+    RUBY
+    Open3.capture2e({"SAMPLE_RESULT" => mode}, RbConfig.ruby, "-Itest/support", "-e", script)
+  end
 end

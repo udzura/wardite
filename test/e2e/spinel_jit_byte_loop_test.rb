@@ -12,6 +12,7 @@ class WarditeSpinelJITByteLoopTest < Test::Unit::TestCase
   end
 
   attribute :spinel_jit, true, keep: true
+  attribute :spinel_group, :m4_vectors, keep: true
 
   test "checked byte-load loop uses current memory and resumes on an out-of-bounds load" do
     wat = <<~WAT

@@ -20,6 +20,7 @@ class WarditeSpinelM4Test < Test::Unit::TestCase
     run_worker("efflorescence_m4", "M4 control passed", CONTROL_WAT)
   end
 
+  attribute :spinel_group, :m4_vectors
   test "native i64 instructions match the CRuby reference vectors" do
     functions, rows = alu_cases
     run_worker("efflorescence_m4_vectors", "M4 vectors passed", "(module #{functions})", rows) do |worker, arguments|
@@ -37,6 +38,7 @@ class WarditeSpinelM4Test < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_group, :m4_vectors
   test "native i64 memory, globals and EH preserve signed register bits" do
     run_worker("efflorescence_m4_vectors", "M4 vectors passed", STORE_EH_WAT, STORE_EH_ROWS)
   end
