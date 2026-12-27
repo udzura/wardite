@@ -1,0 +1,164 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "digest"
+require "fileutils"
+require "open3"
+require "yaml"
+
+class LocalCI
+  CONTEXT = {"full" => "local/spinel-e2e", "jit" => "local/spinel-jit"}.freeze
+  REPO = "udzura/wardite"
+  BUILD = "build/ci"
+  COMPILER = File.expand_path("../.github/scripts/spinel-incremental", __dir__)
+  class Failure < StandardError; end
+
+  def initialize(mode)
+    @mode = mode
+  end
+
+  def run
+    %w[TEST TESTOPTS WARDITE_SPINEL_BIN WARDITE_MIR_JIT WARDITE_TRACE FILTER_FIELD SPEC_VERSION].each { |k| ENV.delete(k) }
+    execute("bundle", "exec", "rake", "check", "test") if %w[quick full].include?(@mode)
+    return if @mode == "quick"
+
+    ENV["SPINEL"] = COMPILER
+    ENV["SPINEL_CACHE_DIR"] ||= File.expand_path("#{BUILD}/objects")
+    ENV["BUILD_DIR"] = "#{BUILD}/#{@mode}"
+    return suite("bin/test-spinel-jit") if @mode == "jit"
+    if @mode == "full"
+      execute("spin", "test")
+      execute("bundle", "exec", "rake", "spec[i32]")
+    end
+
+    build_cli
+    args = %w[bundle exec ruby -Ilib:test test/support/run_spinel.rb]
+    if @mode == "native"
+      # Catch any new worker that accidentally joins the smoke suite.
+      ENV["SPINEL"] = "/usr/bin/false"
+      args << "--attribute=!spinel_compile && !spinel_jit"
+    elsif !RUBY_PLATFORM.match?(/arm64-darwin/)
+      args << "--attribute=!spinel_jit"
+    end
+    suite(*args)
+  end
+
+  def report
+    @sha = capture("git", "rev-parse", "HEAD")
+    verify_checkout
+    pin = YAML.load_file(".github/workflows/runtime-tests.yml").dig("jobs", "spinel", "env", "SPINEL_REF")
+    %w[spinel spin].each do |tool|
+      version = capture(tool, "--version")
+      rev = version[/\(([0-9a-f]{7,40})\)/, 1]
+      raise "Expected Spinel #{pin}, got #{version}" unless rev && pin.start_with?(rev)
+    end
+
+    @platform = "#{RUBY_PLATFORM}, Spinel #{pin[0, 9]}"
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    state = "error"
+    summary = "Interrupted or incomplete"
+    post("pending", "Running")
+    begin
+      tests = run
+      verify_checkout
+      summary = "#{tests} tests passed"
+      state = "success"
+    rescue Failure
+      summary = "Failed"
+      state = "failure"
+      raise
+    ensure
+      seconds = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round
+      post(state, "#{summary} in #{seconds}s")
+    end
+  end
+
+  private
+
+  def capture(*cmd)
+    output, status = Open3.capture2(*cmd)
+    raise "Could not run #{cmd.join(' ')}" unless status.success?
+    output.strip
+  end
+
+  def verify_checkout
+    raise "Commit or stash local changes before reporting" unless capture("git", "status", "--porcelain", "-uall").empty?
+    branch = capture("git", "branch", "--show-current")
+    head = capture("gh", "pr", "view", branch, "--repo", REPO, "--json", "state,isCrossRepository,headRefOid",
+      "--jq", 'select(.state == "OPEN" and .isCrossRepository == false) | .headRefOid')
+    raise "Expected HEAD at the tip of an open #{REPO} PR" unless head == @sha && capture("git", "rev-parse", "HEAD") == @sha
+  end
+
+  def post(state, summary)
+    capture("gh", "api", "--silent", "--method", "POST", "repos/#{REPO}/statuses/#{@sha}",
+      "-f", "context=#{CONTEXT.fetch(@mode)}", "-f", "state=#{state}", "-f", "description=#{summary} (#{@platform})")
+  end
+
+  def execute(*cmd)
+    puts "+ #{cmd.join(' ')}"
+    IO.popen([*cmd, err: [:child, :out]]) do |io|
+      io.each_line do |line|
+        print line
+        yield line if block_given?
+      end
+    end
+    raise Interrupt if $?.signaled?
+    raise Failure, "#{cmd.join(' ')} failed" unless $?.success?
+  end
+
+  def suite(*cmd)
+    # The JIT runner first checks native execution, then runs the entire suite.
+    counts = []
+    execute(*cmd) do |line|
+      next unless line.match?(/^[0-9]+ tests, /)
+
+      counts << line[/^([0-9]+) tests, [0-9]+ assertions, 0 failures, 0 errors, 0 pendings, 0 omissions,/, 1].to_i
+    end
+    expected = @mode == "jit" ? 2 : 1
+    unless counts.size == expected && counts.all?(&:positive?)
+      raise Failure, "Expected a complete native test run"
+    end
+    counts.last
+  end
+
+  def build_cli
+    dir = ENV.fetch("BUILD_DIR")
+    binary = File.expand_path("#{dir}/wardite")
+    ENV["WARDITE_SPINEL_BIN"] = binary
+    # Only the local edit loop reuses a CLI. Reportable runs always rebuild.
+    return execute("make", "spinel") unless @mode == "native"
+
+    key = Digest::SHA256.new
+    [RUBY_PLATFORM, capture("spinel", "--version"), capture("cc", "--version"), ENV.fetch("SPINELFLAGS", "-O2")].each do |value|
+      key << value.to_s << "\0"
+    end
+    Dir["Makefile", "exe/wardite", "spin.toml", "lib/**/*", "sig/**/*.rbs", COMPILER].sort.each do |path|
+      key << path << "\0" << Digest::SHA256.file(path).digest if File.file?(path)
+    end
+    stamp = "#{dir}/inputs"
+    if File.executable?(binary) && File.exist?(stamp) && File.read(stamp) == key.hexdigest
+      puts "Reusing #{binary}"
+      return
+    end
+    FileUtils.rm_f(stamp)
+    execute("make", "spinel")
+    File.write(stamp, key.hexdigest)
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  Dir.chdir(File.expand_path("..", __dir__))
+  $stdout.sync = true
+  mode = ARGV.shift
+  report = ARGV == ["--report"]
+  unless (ARGV.empty? && %w[quick native full jit].include?(mode)) || (report && LocalCI::CONTEXT.key?(mode))
+    abort "Usage: bin/ci quick | native | full [--report] | jit [--report]"
+  end
+  Signal.trap("TERM") { raise Interrupt }
+  ci = LocalCI.new(mode)
+  begin
+    report ? ci.report : ci.run
+  rescue StandardError => e
+    abort e.message
+  end
+end
