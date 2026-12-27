@@ -6,6 +6,18 @@ on:
       - main
 
   pull_request:
+    paths:
+      - 'lib/**'
+      - 'exe/**'
+      - 'benchmark/**'
+      - 'examples/i32_bench.wat'
+      - 'Rakefile'
+      - '.github/workflows/bench.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:

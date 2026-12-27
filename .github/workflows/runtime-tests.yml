@@ -5,9 +5,11 @@ on:
     branches:
       - main
   pull_request:
-    branches:
-      - main
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -15,7 +17,6 @@ permissions:
 env:
   WASM_TOOLS_VERSION: '1.236.0'
 
-# Neither job has `needs`: their toolchain setup and tests run independently.
 jobs:
   cruby:
     name: CRuby tests
@@ -31,7 +32,6 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
-          # Read the Ruby version from .ruby-version and Bundler from the lockfile.
           bundler-cache: true
       - name: Install wasm-tools
         shell: bash
@@ -47,8 +47,39 @@ jobs:
       - name: Run CRuby tests
         run: bundle exec rake test
 
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      suite: ${{ steps.select.outputs.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: select
+        name: Select Spinel coverage
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          suite=full
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # HEAD is the PR merge commit. Its first parent is the base.
+            changes=(--no-renames "$BASE" HEAD)
+            git diff -U0 "${changes[@]}" -- .github/workflows/runtime-tests.yml > "$RUNNER_TEMP/workflow"
+            if git diff --quiet "${changes[@]}" -- . ':!README.md' ':!LICENSE' ':!docs/adr'; then
+              suite=docs
+            elif git diff --quiet "${changes[@]}" -- spin.toml scripts/build_spinel_zig.rb spec test/spinel \
+                   lib/wardite.rb lib/wardite/{load,wasm_module}.rb lib/wardite/efflorescence/{ir,vm}.rb &&
+                 ! grep -qE '^[+-] +SPINEL_REF:' "$RUNNER_TEMP/workflow"; then
+              suite=smoke
+            fi
+          fi
+          echo "suite=$suite" | tee -a "$GITHUB_OUTPUT"
+
   spinel:
     name: Spinel tests
+    needs: scope
+    if: needs.scope.outputs.suite != 'docs'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -60,7 +91,7 @@ jobs:
         ruby:
           - '4.0.9'
     # Allow time for a cold Spinel build before the native suite.
-    timeout-minutes: 40
+    timeout-minutes: ${{ needs.scope.outputs.suite == 'full' && 55 || 20 }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Ruby and bundle
@@ -182,15 +213,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/spinel-test-objects
-          key: spinel-objects-v1-${{ steps.spinel-environment.outputs.name }}-${{ hashFiles('lib/**/*.rb', 'exe/wardite', 'test/**/*.rb', 'Makefile', '.github/scripts/spinel-incremental') }}
+          key: spinel-objects-v1-${{ steps.spinel-environment.outputs.name }}-${{ needs.scope.outputs.suite }}-${{ hashFiles('lib/**/*.rb', 'exe/wardite', 'test/**/*.rb', 'Makefile', '.github/scripts/spinel-incremental') }}
           restore-keys: |
+            spinel-objects-v1-${{ steps.spinel-environment.outputs.name }}-${{ needs.scope.outputs.suite }}-
             spinel-objects-v1-${{ steps.spinel-environment.outputs.name }}-
+      - name: Run Spinel CLI smoke tests
+        if: needs.scope.outputs.suite == 'smoke'
+        env:
+          SPINEL_CACHE_DIR: ${{ runner.temp }}/spinel-test-objects
+        run: bin/ci native
       - name: Run Spinel tests
+        if: needs.scope.outputs.suite == 'full'
         env:
           SPINEL: ${{ github.workspace }}/.github/scripts/spinel-incremental
           SPINEL_CACHE_DIR: ${{ runner.temp }}/spinel-test-objects
         run: make spinel-test RUBY="bundle exec ruby"
       - name: Run official i32 instruction tests
+        if: needs.scope.outputs.suite == 'full'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y wabt
