@@ -25,6 +25,7 @@ class WarditeSpinelParityTest < Test::Unit::TestCase
     end
   end
 
+  attribute :spinel_compile, true
   test "native initialization, Store and failure ordering across optimization modes" do
     omit "Run make spinel-test to test the native executable" unless ENV["WARDITE_SPINEL_BIN"]
     assert_nothing_raised do

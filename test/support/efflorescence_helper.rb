@@ -163,6 +163,22 @@ module EfflorescenceHelper
     x
   end
 
+  # M4 and the byte-loop JIT tests run the same program with different inputs.
+  # Share only the executable, and launch a fresh process for each case.
+  def self.spinel_worker(source)
+    @workers ||= {}
+    @workers[source] ||= begin
+      dir = Dir.mktmpdir("wardite-worker")
+      at_exit { FileUtils.remove_entry(dir) }
+      worker = File.join(dir, source)
+      root = File.expand_path("../..", __dir__)
+      output, status = Open3.capture2e(ENV.fetch("SPINEL", "spinel"), "--strict-require", "-O2",
+        "-I#{root}/lib", File.join(root, "test/spinel/#{source}.rb"), "-o", worker)
+      raise "Spinel compilation failed: #{output}" unless status.success?
+      worker
+    end
+  end
+
   def compile_efflorescence_wat(code)
     Dir.mktmpdir("wardite-efflorescence") do |dir|
       wat = File.join(dir, "input.wat")

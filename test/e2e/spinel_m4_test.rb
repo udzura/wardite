@@ -10,6 +10,8 @@ class WarditeSpinelM4Test < Test::Unit::TestCase
   include EfflorescenceM4Cases
   include EfflorescenceM4ALUCases
 
+  attribute :spinel_compile, true, keep: true
+
   test "native i64 decode, registers and boxing preserve all bits" do
     run_worker("efflorescence_m4_values", "M4 signed registers passed")
   end
@@ -47,9 +49,7 @@ class WarditeSpinelM4Test < Test::Unit::TestCase
 
   def run_worker(source, expected, wat = nil, rows = nil)
     omit "Run make spinel-test to test the native executable" unless ENV["WARDITE_SPINEL_BIN"]
-    root = File.expand_path("../..", __dir__)
     Dir.mktmpdir("wardite-spinel-m4") do |dir|
-      worker = File.join(dir, "worker")
       arguments = []
       if wat
         file = File.join(dir, "input.wasm")
@@ -61,9 +61,7 @@ class WarditeSpinelM4Test < Test::Unit::TestCase
         File.write(vectors, rows.map { |row| row.join(" ") }.join("\n") + "\n")
         arguments << vectors
       end
-      output, status = Open3.capture2e(ENV.fetch("SPINEL", "spinel"), "--strict-require", "-O2",
-        "-I#{root}/lib", File.join(root, "test/spinel/#{source}.rb"), "-o", worker)
-      assert status.success?, output
+      worker = EfflorescenceHelper.spinel_worker(source)
       env = block_given? ? {"WARDITE_MIR_JIT" => "0"} : {}
       output, status = Open3.capture2e(env, worker, *arguments)
       assert status.success?, output

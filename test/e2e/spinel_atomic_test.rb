@@ -8,6 +8,8 @@ class WarditeSpinelAtomicTest < Test::Unit::TestCase
   include EfflorescenceHelper
   include AtomicCases
 
+  attribute :spinel_compile, true, keep: true
+
   test "native atomics and shared memory across instances" do
     binary = ENV["WARDITE_SPINEL_BIN"]
     omit "Run make spinel-test to test the native executable" unless binary

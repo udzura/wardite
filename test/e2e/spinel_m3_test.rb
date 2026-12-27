@@ -7,6 +7,8 @@ require_relative "../support/efflorescence_m3_cases"
 class WarditeSpinelM3Test < Test::Unit::TestCase
   include EfflorescenceHelper
 
+  attribute :spinel_compile, true, keep: true
+
   test "native module and hash host imports share the ABI and live funcref table" do
     omit "Run make spinel-test to test the native executable" unless ENV["WARDITE_SPINEL_BIN"]
     root = File.expand_path("../..", __dir__)
