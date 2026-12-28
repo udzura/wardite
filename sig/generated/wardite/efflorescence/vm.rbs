@@ -57,6 +57,26 @@ module Wardite
       # @rbs return: void
       def prepare_all: () -> void
 
+      # FunctionSlot installs kwemu blocks with a single numeric entry. No
+      # imported functions or globals means only a foreign indirect call can
+      # observe the caller's globals. Publish them at that boundary instead.
+      # @rbs return: void
+      def prepare_table_block: () -> void
+
+      # Use verified register indices directly. Only the idle pool is shared
+      # with execute. Suspended and reentrant calls keep independent stacks.
+      # @rbs owner: VM
+      # @rbs registers: Array[Integer]
+      # @rbs args: Array[Integer]
+      # @rbs return: Integer?
+      def call_table_block: (VM owner, Array[Integer] registers, Array[Integer] args) -> Integer?
+
+      # @rbs return: void
+      def publish_globals: () -> void
+
+      # @rbs return: void
+      def reload_globals: () -> void
+
       # Logical payload sizes for this runtime. Inspecting @ir directly keeps
       # lazy preparation, cache restoration and inspection views untouched.
       MIR_WORD_BYTES: ::Integer
@@ -85,6 +105,10 @@ module Wardite
       # @rbs index: Integer
       # @rbs return: FunctionEntry
       def table_entry: (Integer index) -> FunctionEntry
+
+      # @rbs index: Integer
+      # @rbs return: String
+      def table_type_key: (Integer index) -> String
 
       attr_reader table_state_changed: bool
 
@@ -307,14 +331,16 @@ module Wardite
       # @rbs metrics: Wardite::Efflorescence::Metrics
       # @rbs return: Wardite::Efflorescence::Frame
       # @rbs tail: bool
-      def execute_indirect: (Wardite::Efflorescence::Frame frame, Array[Wardite::Efflorescence::FramePool?] pools, Array[Wardite::Efflorescence::Frame] frames, Integer destination, Integer site_id, Integer selector, Wardite::Efflorescence::Metrics metrics, ?bool tail) -> Wardite::Efflorescence::Frame
+      # @rbs owner: VM?
+      def execute_indirect: (Wardite::Efflorescence::Frame frame, Array[Wardite::Efflorescence::FramePool?] pools, Array[Wardite::Efflorescence::Frame] frames, Integer destination, Integer site_id, Integer selector, Wardite::Efflorescence::Metrics metrics, bool tail, VM? owner) -> Wardite::Efflorescence::Frame
 
       # @rbs ref: Wardite::FunctionReference
       # @rbs site: DynamicCallSite
       # @rbs frame: Frame
       # @rbs destination: Integer
       # @rbs return: void
-      def call_foreign_table: (Wardite::FunctionReference ref, DynamicCallSite site, Frame frame, Integer destination) -> void
+      # @rbs owner: VM?
+      def call_foreign_table: (Wardite::FunctionReference ref, DynamicCallSite site, Frame frame, Integer destination, VM? owner) -> void
 
       # @rbs table: Wardite::Table
       # @rbs bits: Integer
@@ -351,7 +377,8 @@ module Wardite
       # @rbs active_frames: Array[Wardite::Efflorescence::Frame]
       # @rbs return: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
-      def execute_flat: (Wardite::Efflorescence::Frame frame, Array[Wardite::Efflorescence::FramePool?] pools, Array[Wardite::Efflorescence::Frame] active_frames, Wardite::Efflorescence::Metrics metrics) -> Integer
+      # @rbs owner: VM?
+      def execute_flat: (Wardite::Efflorescence::Frame frame, Array[Wardite::Efflorescence::FramePool?] pools, Array[Wardite::Efflorescence::Frame] active_frames, Wardite::Efflorescence::Metrics metrics, ?VM? owner) -> Integer
     end
   end
 end

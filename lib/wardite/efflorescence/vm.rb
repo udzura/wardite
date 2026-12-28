@@ -79,6 +79,7 @@ module Wardite
         @snapshot = nil
         @live_calls = 0
         @table_pool = nil #: FramePool?
+        @can_call_block = false
         @module_source = Translator::ModuleSource.new(instance, source_code)
         lazy = !eager_mir && !mir_cache && !source_code.nil?
         translator = Translator.new(instance, @module_source, pack: lazy)
@@ -128,6 +129,63 @@ module Wardite
       def prepare_all
         preparer = @preparer
         @ir.functions.each { |function| preparer.prepare(function) } if preparer
+      end
+
+      # FunctionSlot installs kwemu blocks with a single numeric entry. No
+      # imported functions or globals means only a foreign indirect call can
+      # observe the caller's globals. Publish them at that boundary instead.
+      # @rbs return: void
+      def prepare_table_block
+        prepare_all
+        return if @has_globals || @profiling || @jit || !@reuse_frames
+        return unless @ir.entries.size == 1 && @ir.functions.size == 1
+        function = @ir.defined_at(0)
+        return unless function.parameter_types == [:i64, :i64, :i64, :i64] && function.result_types == [:i64]
+        return unless function.calls.empty? && !function.uses_eh
+        @can_call_block = true
+      end
+
+      # Use verified register indices directly. Only the idle pool is shared
+      # with execute. Suspended and reentrant calls keep independent stacks.
+      # @rbs owner: VM
+      # @rbs registers: Array[Integer]
+      # @rbs args: Array[Integer]
+      # @rbs return: Integer?
+      def call_table_block(owner, registers, args)
+        return nil unless @can_call_block && @live_calls == 0
+        pools = new_pools
+        pools[0] = @table_pool
+        @table_pool = nil
+        pool = pool_at(pools, 0)
+        frame = pool.acquire(-1)
+        frames = [frame]
+        @live_calls += 1
+        begin
+          frame.caller_slots = 0
+          out = frame.registers
+          out[0] = registers.fetch(args.fetch(0))
+          out[1] = registers.fetch(args.fetch(1))
+          out[2] = registers.fetch(args.fetch(2))
+          out[3] = registers.fetch(args.fetch(3))
+          execute_flat(frame, pools, frames, @metrics, owner)
+        rescue Wardite::UncaughtWasmException => error
+          raise Wardite::LinkedWasmException, error.exception_value
+        ensure
+          @live_calls -= 1
+          # Normal RETURN already popped and released the root.
+          frames.each { |active| pool.release(active) }
+          @table_pool = pool if pool.created == 1
+        end
+      end
+
+      # @rbs return: void
+      def publish_globals
+        write_globals if @has_globals
+      end
+
+      # @rbs return: void
+      def reload_globals
+        read_globals if @has_globals
       end
 
       # Logical payload sizes for this runtime. Inspecting @ir directly keeps
@@ -220,6 +278,12 @@ module Wardite
       # @rbs return: FunctionEntry
       def table_entry(index)
         @ir.entry_at(index)
+      end
+
+      # @rbs index: Integer
+      # @rbs return: String
+      def table_type_key(index)
+        @module_source.function_types.fetch(index)
       end
 
       attr_reader :table_state_changed #: bool
@@ -889,8 +953,9 @@ module Wardite
         function = table.refs[index]
         raise Wardite::EvalError, "call_indirect null reference #{index}" if function.nil?
         if function.is_a?(Wardite::FunctionReference)
-          key = function.instance.equal?(@instance) ? @module_source.function_types.fetch(function.index) : function.instance.function_type_key(function.index)
-          entry = function.instance.equal?(@instance) ? @ir.entry_at(function.index) : function.instance.runtime.table_entry(function.index)
+          target = function.instance.runtime
+          key = target.table_type_key(function.index)
+          entry = target.table_entry(function.index)
         else
           function_index = @function_indices[function.object_id]
           unless function_index && @indirect_functions[function_index].equal?(function)
@@ -941,7 +1006,8 @@ module Wardite
       # @rbs metrics: Wardite::Efflorescence::Metrics
       # @rbs return: Wardite::Efflorescence::Frame
       # @rbs tail: bool
-      def execute_indirect(frame, pools, frames, destination, site_id, selector, metrics, tail = false)
+      # @rbs owner: VM?
+      def execute_indirect(frame, pools, frames, destination, site_id, selector, metrics, tail, owner)
         site = frame.function.dynamic_site(site_id)
         registers = frame.registers
         bits = registers.fetch(selector)
@@ -954,7 +1020,14 @@ module Wardite
           ref = @instance.store.tables.fetch(site.table_index).refs[bits]
         end
         if ref.is_a?(Wardite::FunctionReference) && !ref.instance.equal?(@instance)
-          call_foreign_table(ref, site, frame, destination)
+          value = if site.table_index >= 0 && !owner && !@profiling && !@jit && @reuse_frames
+            ref.instance.runtime.call_table_block(self, registers, site.arguments)
+          end
+          if value.nil?
+            call_foreign_table(ref, site, frame, destination, owner)
+          elsif destination >= 0
+            registers[destination] = Integer(value)
+          end
           frame.pc += Lowerer::WIDTH
           return frame
         end
@@ -986,20 +1059,21 @@ module Wardite
       # @rbs frame: Frame
       # @rbs destination: Integer
       # @rbs return: void
-      def call_foreign_table(ref, site, frame, destination)
+      # @rbs owner: VM?
+      def call_foreign_table(ref, site, frame, destination, owner)
         arguments = [] #: Array[Integer]
         target = ref.instance.runtime
         site.arguments.each_with_index do |slot, i|
           arguments << target.transfer_value(self, site.parameter_types.fetch(i), frame.registers.fetch(slot))
         end
-        write_globals if @has_globals
-        values = ref.instance.runtime.call_table_function(ref.index, arguments)
+        (owner || self).publish_globals
+        values = target.call_table_function(ref.index, arguments)
         frame.registers[destination] = Integer(transfer_value(target, site.result_types.fetch(0), values.fetch(0))) if destination >= 0
         (values.size - 1).times { |i| @extra_results[i] = Integer(values.fetch(i + 1)) }
       rescue Wardite::UncaughtWasmException => error
         raise Wardite::LinkedWasmException, error.exception_value
       ensure
-        read_globals if @has_globals
+        (owner || self).reload_globals
       end
 
       # @rbs table: Wardite::Table
@@ -1115,7 +1189,8 @@ module Wardite
       # @rbs active_frames: Array[Wardite::Efflorescence::Frame]
       # @rbs return: Integer
       # @rbs metrics: Wardite::Efflorescence::Metrics
-      def execute_flat(frame, pools, active_frames, metrics)
+      # @rbs owner: VM?
+      def execute_flat(frame, pools, active_frames, metrics, owner = nil)
         frames = active_frames
         registers = frame.registers
         global_bits = @global_bits
@@ -1353,7 +1428,8 @@ module Wardite
             b = instructions.fetch(pc + 2)
             c = instructions.fetch(pc + 3)
             frame.pc = pc
-            frame = execute_indirect(frame, pools, frames, a, b, c, metrics, opcode == Lowerer::TAIL_INDIRECT && frame.handlers.empty?)
+            tail = opcode == Lowerer::TAIL_INDIRECT && frame.handlers.empty?
+            frame = execute_indirect(frame, pools, frames, a, b, c, metrics, tail, owner)
             registers = frame.registers
             instructions = frame.instructions
             pc = Integer(frame.pc)
