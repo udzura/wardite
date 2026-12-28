@@ -73,6 +73,11 @@ module Wardite
         @jit = if RUBY_ENGINE == "spinel" && ENV["WARDITE_MIR_JIT"] == "1" && !profile && !instance.store.memories.any?(&:shared?) && SpinelJIT::Native.wardite_jit_supported != 0
           SpinelJIT.new
         end
+        # Experimental Spinel interpreter path. Calls, grow and traps must
+        # leave the borrowed memory view before entering ordinary dispatch.
+        @integer_runs = RUBY_ENGINE == "spinel" && ENV["WARDITE_MIR_INTEGER_RUNS"] == "1" &&
+          !@profiling && !@jit && @reuse_frames && instance.store.memories.size == 1 &&
+          !instance.store.memories.fetch(0).shared?
         @metrics = Metrics.new
         @semantic_ir = @optimized_ir = nil
         @mir_cache = mir_cache
@@ -1692,6 +1697,16 @@ module Wardite
             b = instructions.fetch(pc + 2)
             registers[a] = registers.fetch(b) == 0 ? 1 : 0
           when 70 # Opcode::I32_WRAP_I64
+            if RUBY_ENGINE == "spinel" && @integer_runs
+              buffer = @store_access.memory.buffer
+              targets = frame.function.jump_targets
+              resume_pc = SpinelInteger.wardite_integer_run(instructions, instructions.size,
+                targets, targets.size, registers, registers, registers.size, buffer, buffer.size, pc)
+              if resume_pc != pc
+                pc = Integer(resume_pc)
+                next
+              end
+            end
             b = instructions.fetch(pc + 2)
             address = registers.fetch(b) & 0xffffffff
             registers[a] = address

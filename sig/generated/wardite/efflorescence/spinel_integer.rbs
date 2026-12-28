@@ -17,6 +17,8 @@ module Wardite
 
       def self.wardite_i64_shr_u: (Integer, Integer) -> Integer
 
+      def self.wardite_integer_run: (Array[Integer], Integer, Array[Integer], Integer, Array[Integer], Array[Integer], Integer, IO::Buffer, Integer, Integer) -> Integer
+
       def self.wardite_byte_lookup: (IO::Buffer, Integer, Integer, Integer) -> Integer
     end
   end

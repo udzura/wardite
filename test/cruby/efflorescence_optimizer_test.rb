@@ -145,6 +145,16 @@ class EfflorescenceOptimizerTest < Test::Unit::TestCase
     end
   end
 
+  test "the Spinel integer run uses the current four-word opcode encoding" do
+    source = File.read(File.expand_path("../../lib/wardite/efflorescence/spinel_integer.rb", __dir__))
+    labels = source[/int64_t wardite_integer_run.*?enum \{(.*?)\};/m, 1]
+    assert_not_nil labels
+    assert_equal 4, Wardite::Efflorescence::Lowerer::WIDTH
+    labels.scan(/([A-Z_0-9]+) = (\d+)/).each do |name, value|
+      assert_equal OP.const_get(name), value.to_i, name
+    end
+  end
+
   test "dispatch labels are integer literals synchronized with opcode definitions" do
     source = File.read(File.expand_path("../../lib/wardite/efflorescence/vm.rb", __dir__))
     methods = source.split(/^      def execute_flat\(frame, pools, active_frames, metrics, owner = nil\)$/).drop(1)
