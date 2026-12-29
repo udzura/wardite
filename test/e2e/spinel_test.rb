@@ -40,6 +40,10 @@ class WarditeSpinelTest < Test::Unit::TestCase
         "execute_flat should dispatch integer, control, global and fused opcodes through the literal switch"
       assert_match(/sp_IntArray \* lv_registers\b/, body)
       assert_match(/sp_IntArray \* lv_global_bits\b/, body)
+      run = dispatch_case(body, opcodes::I32_WRAP_I64)
+      assert_match(/wardite_integer_run/, run)
+      assert_equal 2, run.scan(/sp_IntArray_ffi_data\(lv_registers\)/).size,
+        "The run must borrow the frame's integer registers without converting boxed values"
       (global_get + global_set).each do |opcode|
         branch = dispatch_case(body, opcode)
         assert_match(/\blv_global_bits\b/, branch)
@@ -661,6 +665,57 @@ class WarditeSpinelTest < Test::Unit::TestCase
   end
 
   private
+
+  test "opt-in integer runs preserve branches, traps, memory growth and unaligned access" do
+    wasm = compile_efflorescence_wat(<<~WAT)
+      (module
+        (memory 1 2)
+        (func (export "run") (param i32) (result i32)
+          (local $p i64) (local $x i64) (local $n i32)
+          i64.const 4294967299 local.set $p
+          i64.const -1 local.set $x
+          local.get $p i32.wrap_i64 local.get $x i64.store align=1
+          i32.const 300 local.set $n
+          loop $loop
+            local.get $p i32.wrap_i64
+            local.get $p i32.wrap_i64 i64.load align=1
+            i64.const 3 i64.mul i64.const 7 i64.add
+            i64.const 69 i64.shr_u i64.const -1 i64.xor i64.store align=1
+            local.get $n i32.const 1 i32.sub local.tee $n br_if $loop
+          end
+          block $skip
+            block $grow
+              local.get $p i32.wrap_i64 i32.load8_u drop
+              local.get 0 br_table $grow $skip $skip
+            end
+            i32.const 1 memory.grow drop
+          end
+          local.get $p i32.wrap_i64 i64.load align=1 local.set $x
+          i64.const 65532 local.set $p
+          local.get $p i32.wrap_i64 local.get $x i64.store align=1
+          local.get $p i32.wrap_i64 i32.load align=1))
+    WAT
+    Dir.mktmpdir("integer-runs") do |dir|
+      file = File.join(dir, "run.wasm")
+      File.binwrite(file, wasm)
+      [0, 1, -1].each do |arg|
+        results = %w[0 1].map do |enabled|
+          env = {"WARDITE_MIR_INTEGER_RUNS" => enabled, "WARDITE_MIR_JIT" => nil}
+          out, err, status = Open3.capture3(env, @binary, "--no-wasi",
+            "--invoke", "run", "--", file, arg.to_s)
+          if arg.zero?
+            assert_predicate status, :success?, err
+            assert_match(/return value: I32/, err)
+          else
+            assert_false status.success?
+            assert_match(/out of bounds memory access/, err)
+          end
+          [out, err.lines.first, status.exitstatus]
+        end
+        assert_equal results.first, results.last
+      end
+    end
+  end
 
   def assert_native_result(code, export, args, expected, no_wasi_flag: true, new_engine: false)
     Dir.mktmpdir("wardite-spinel-test") do |dir|

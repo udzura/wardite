@@ -445,6 +445,21 @@ runtime environment variable of that name.
 See the [Ruby Wasm and Alpine measurements](docs/efflorescence-caller-slots-ja.md)
 for the effect of temporary register reuse on frame size and process memory.
 
+#### Experimental integer dispatch in Spinel
+
+Set `WARDITE_MIR_INTEGER_RUNS=1` before starting the VM to try the
+[integer interpreter](lib/wardite/efflorescence/spinel_integer.rb).
+It starts at `i32.wrap_i64` and executes up to 256 MIR instructions per
+call, including integer arithmetic, branches and checked memory accesses.
+The ordinary interpreter handles calls, memory growth and unsupported
+operations. The next run borrows the current memory buffer again.
+
+This option defaults to off. It relies on Spinel's direct storage for
+mutable integer arrays, tested with `77dfbc2` on Apple Silicon. It requires
+one unshared memory, frame reuse and a 64-bit little-endian host. Profiling
+and the function JIT disable it. With unspin, enable kwemu separately
+with `config.vm.kwemu_jit = true` and set the variable when starting the VM.
+
 #### Experimental function JIT on macOS arm64
 
 Set `WARDITE_MIR_JIT=1` before starting Wardite to try the AArch64 backend.
