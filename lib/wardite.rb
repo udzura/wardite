@@ -1012,7 +1012,7 @@ module Wardite
     # @rbs return: void
     def replace_wasm(memory, offset, length, name)
       instance = memory.load_wasm(offset, length, table: @table)
-      instance.runtime.prepare_all
+      instance.runtime.prepare_table_block
       replace(instance, name)
     end
 
