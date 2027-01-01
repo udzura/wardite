@@ -9,6 +9,55 @@ comparisons.
 
 The [stack VM removal report](../docs/stack-vm-removal.md) compares native build time, binary size, startup and execution on the default engine.
 
+## Comparing the CRuby interpreter, YJIT and ZJIT
+
+Use one CRuby build with both JITs (tested on Ruby 4.1.0), plus `wasm-tools`,
+`wasmtime` and `hyperfine` on PATH. Run this from the repository root.
+
+```sh
+RUNS=9 WARMUPS=2 ruby benchmark/measure_cruby_jits.rb
+```
+
+The script rotates the order of the interpreter, `--yjit` and `--zjit` across
+trials. It stops if either JIT is unavailable or any result differs from
+Wasmtime. The six exports cover i32 arithmetic inline and through a call,
+an array scan, i64 arithmetic, float conversion and the CI arithmetic loop.
+
+- **CLI** includes startup, loading, compilation, execution and output. Each
+  mode runs two warmup processes per export, then nine fresh processes timed
+  individually by Hyperfine.
+- **Warm VM** starts a new worker per sample, prepares all functions and runs
+  two warmups in that VM. Only the next `call_unboxed` is timed.
+
+Use a positive multiple of three for `RUNS` and a positive `WARMUPS` for both
+phases. WASI, MIR file caching and snapshots are off. This comparison runs
+only on CRuby. Each run saves the Wasm inputs,
+Hyperfine JSON and `results.json` with raw samples in execution order, medians,
+median absolute deviations and ranges under `build/benchmark/cruby-jits/`.
+
+### Ruby 4.1.0 on Apple M3 Pro
+
+[All 324 measurements](results/cruby-4.1-2027-01-01.csv) were taken at
+`89de2cf` on macOS 27.3.1 arm64 with Ruby revision `149c31e378`,
+wasm-tools 1.236.0, Wasmtime 49.0.0 and Hyperfine 2.0.0. AC power and
+low power mode off were confirmed before and after the run. The table shows
+median wall time in milliseconds for nine samples after two warmups.
+
+| Export | CLI plain | CLI YJIT | CLI ZJIT | Warm plain | Warm YJIT | Warm ZJIT |
+|---|---:|---:|---:|---:|---:|---:|
+| `inline_mix` | 109.35 | 146.39 | 137.41 | 71.76 | 71.24 | 71.92 |
+| `call_mix` | 110.81 | 147.55 | 140.00 | 71.58 | 70.88 | 72.11 |
+| `array_scan` | 259.41 | 258.75 | 248.91 | 220.11 | 170.15 | 177.06 |
+| `alu` | 73.81 | 110.57 | 101.03 | 33.16 | 25.20 | 26.29 |
+| `float_convert` | 89.69 | 108.95 | 98.72 | 50.72 | 24.88 | 24.24 |
+| `detailed_arithmetic_loop` | 400.86 | 353.87 | 343.58 | 361.26 | 270.20 | 271.42 |
+
+The interpreter had the lowest CLI median for four of the six exports.
+Both JITs roughly halved warm float conversion time. Warm `inline_mix` and
+`call_mix` stayed within about 1% of the interpreter. These are small compute
+workloads from a single machine. Startup and compilation costs overlap with
+execution in the CLI measurements.
+
 ## MIR generation before caching
 
 [MIR生成性能調査（日本語）](../docs/efflorescence-mir-generation-performance.md)
