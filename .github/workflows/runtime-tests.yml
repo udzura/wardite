@@ -19,13 +19,15 @@ env:
 
 jobs:
   cruby:
-    name: CRuby tests
+    name: CRuby tests (${{ matrix.ruby }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         ruby:
           - '4.0.9'
+          - '4.1.0'
     steps:
       - uses: actions/checkout@v4
       - name: Set up Ruby and bundle
